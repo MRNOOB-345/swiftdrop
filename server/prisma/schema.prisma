@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  name             String
+  role             String    @default("RECIPIENT") // "STAFF" หรือ "RECIPIENT"
+  department       String    // เช่น "แผนกการเงิน", "ห้อง 402", "ฝ่ายไอที"
+  phone            String?
+  createdAt        DateTime  @default(now())
+
+  // Relationships
+  parcels          Parcel[]  @relation("RecipientParcels")
+  deliveredParcels Parcel[]  @relation("StaffParcels")
+  messages         Message[]
+}
+
+model Parcel {
+  id             String    @id @default(uuid())
+  trackingNo     String    @unique
+  recipientName  String
+  destination    String    // แผนก หรือ ห้องพัก เช่น "ห้อง 402"
+  status         String    @default("PENDING") // PENDING, IN_TRANSIT, DELIVERED
+
+  // รูปภาพหลักฐาน (เก็บ URL / Path หรือ SVG Path สำหรับลายเซ็น)
+  parcelPhoto    String?   // รูปถ่ายกล่องพัสดุตอนรับเข้า
+  signaturePhoto String?   // ลายเซ็นดิจิทัลตอนส่งมอบ (SVG Path Data หรือ URL)
+  proofPhoto     String?   // รูปถ่ายจุดวางของ (กรณีไม่มีคนอยู่)
+  deliveryType   String?   // "SIGNATURE" หรือ "PHOTO_DROP"
+
+  // ความเชื่อมโยงผู้ใช้
+  recipientId    String?
+  recipient      User?     @relation("RecipientParcels", fields: [recipientId], references: [id])
+  staffId        String?
+  staff          User?     @relation("StaffParcels", fields: [staffId], references: [id])
+
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  messages       Message[]
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  parcelId   String
+  parcel     Parcel   @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  senderId   String
+  sender     User     @relation(fields: [senderId], references: [id])
+  senderRole String   // "STAFF" หรือ "RECIPIENT"
+  text       String
+  createdAt  DateTime @default(now())
+}

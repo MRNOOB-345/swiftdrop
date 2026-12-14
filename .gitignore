@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Local portable Node.js runtime
+nodejs/
+
+# Environment variables & secrets (DO NOT commit real DATABASE_URL)
+.env
+**/.env
+.env.*
+!**/.env.example
+
+# Local SQLite databases
+*.db
+*.db-journal
+
+# Build & upload outputs
+server/dist/
+server/uploads/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+
+# OS files
+.DS_Store
+Thumbs.db
