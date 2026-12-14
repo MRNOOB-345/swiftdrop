@@ -9,6 +9,7 @@ import {
   TextInput,
   RefreshControl,
   StatusBar,
+  Platform,
 } from 'react-native';
 import { io } from 'socket.io-client';
 import {
@@ -291,7 +292,7 @@ export default function App() {
               <Text style={styles.emptySubtitle}>
                 {serverOnline
                   ? 'ยังไม่มีรายการพัสดุในหมวดหมู่นี้'
-                  : 'กรุณาเปิดรัน SwiftDrop Backend Server (Port 5000)'}
+                  : 'กำลังเชื่อมต่อ / ปลุกเซิร์ฟเวอร์ Cloud (รอสักครู่แล้วดึงลงเพื่อรีเฟรช)'}
               </Text>
             </View>
           }
@@ -343,7 +344,8 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: Platform.OS === 'web' ? '#E2E8F0' : '#FFFFFF',
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 0,
   },
   appFrame: {
     flex: 1,
