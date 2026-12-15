@@ -16,19 +16,47 @@ async function resolveExistingUserId(userId?: string | null): Promise<string | n
   return user ? user.id : null;
 }
 
+function buildParcelFilter(query: Request['query'], includeStatusAndSearch = false): Record<string, unknown> {
+  const { status, recipientId, staffId, search } = query;
+  const where: Record<string, unknown> = {};
+
+  if (recipientId && typeof recipientId === 'string') {
+    where.recipientId = recipientId;
+  }
+  if (staffId && typeof staffId === 'string') {
+    where.staffId = staffId;
+  }
+  if (includeStatusAndSearch) {
+    if (status && typeof status === 'string') {
+      where.status = status;
+    }
+    if (search && typeof search === 'string') {
+      where.OR = [
+        { trackingNo: { contains: search, mode: 'insensitive' } },
+        { recipientName: { contains: search, mode: 'insensitive' } },
+        { destination: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+  }
+
+  return where;
+}
+
 function emitParcelStatusChanged(req: Request, parcelId: string, status: string) {
   const io = req.app.get('io') as SocketIOServer | undefined;
   io?.emit('parcel_status_changed', { parcelId, status });
 }
 
-// สรุปข้อมูลสถิติสำหรับหน้า Dashboard (ยอดรวม, รอนำส่ง, กำลังส่ง, ส่งสำเร็จ)
-parcelsRouter.get('/stats/dashboard', async (_req: Request, res: Response) => {
+// สรุปข้อมูลสถิติสำหรับหน้า Dashboard (รองรับกรองเฉพาะลูกค้า หรือเฉพาะพนักงานส่งของ)
+parcelsRouter.get('/stats/dashboard', async (req: Request, res: Response) => {
   try {
+    const baseWhere = buildParcelFilter(req.query, false);
+
     const [total, pending, inTransit, delivered] = await Promise.all([
-      prisma.parcel.count(),
-      prisma.parcel.count({ where: { status: 'PENDING' } }),
-      prisma.parcel.count({ where: { status: 'IN_TRANSIT' } }),
-      prisma.parcel.count({ where: { status: 'DELIVERED' } }),
+      prisma.parcel.count({ where: baseWhere }),
+      prisma.parcel.count({ where: { ...baseWhere, status: 'PENDING' } }),
+      prisma.parcel.count({ where: { ...baseWhere, status: 'IN_TRANSIT' } }),
+      prisma.parcel.count({ where: { ...baseWhere, status: 'DELIVERED' } }),
     ]);
 
     res.json({
@@ -42,25 +70,10 @@ parcelsRouter.get('/stats/dashboard', async (_req: Request, res: Response) => {
   }
 });
 
-// ดึงรายการพัสดุทั้งหมด (พร้อมตัวกรอง status, recipientId, search)
+// ดึงรายการพัสดุทั้งหมด (พร้อมตัวกรอง status, recipientId, staffId, search)
 parcelsRouter.get('/', async (req: Request, res: Response) => {
   try {
-    const { status, recipientId, search } = req.query;
-
-    const where: Record<string, unknown> = {};
-    if (status && typeof status === 'string') {
-      where.status = status;
-    }
-    if (recipientId && typeof recipientId === 'string') {
-      where.recipientId = recipientId;
-    }
-    if (search && typeof search === 'string') {
-      where.OR = [
-        { trackingNo: { contains: search, mode: 'insensitive' } },
-        { recipientName: { contains: search, mode: 'insensitive' } },
-        { destination: { contains: search, mode: 'insensitive' } },
-      ];
-    }
+    const where = buildParcelFilter(req.query, true);
 
     const parcels = await prisma.parcel.findMany({
       where,
@@ -103,7 +116,7 @@ parcelsRouter.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// บันทึกรับพัสดุใหม่เข้าระบบ (Staff สแกนบาร์โค้ด + ถ่ายรูป)
+// บันทึกรับพัสดุใหม่เข้าระบบ (เข้ากองกลาง PENDING โดยยังไม่ผูก staffId จนกว่าจะมีคนกดรับงาน)
 parcelsRouter.post('/', async (req: Request, res: Response) => {
   try {
     const {
@@ -157,7 +170,7 @@ parcelsRouter.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// อัปเดตสถานะ เช่น กดรับงานเพื่อออกไปส่ง (IN_TRANSIT)
+// อัปเดตสถานะ เช่น เจ้าหน้าที่กดรับงานออกไปส่ง (IN_TRANSIT) พร้อมล็อกสิทธิ์ไม่ให้คนอื่นรับซ้ำ
 parcelsRouter.patch('/:id/status', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -167,7 +180,27 @@ parcelsRouter.patch('/:id/status', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'status is required' });
     }
 
+    const existing = await prisma.parcel.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'ไม่พบพัสดุนี้ในระบบ' });
+    }
+    if (existing.status === 'DELIVERED') {
+      return res.status(400).json({ error: 'พัสดุนี้ส่งมอบเสร็จสิ้นแล้ว' });
+    }
+
     const validStaffId = await resolveExistingUserId(staffId);
+
+    if (
+      status === 'IN_TRANSIT' &&
+      existing.status === 'IN_TRANSIT' &&
+      existing.staffId &&
+      validStaffId &&
+      existing.staffId !== validStaffId
+    ) {
+      return res.status(409).json({
+        error: 'พัสดุนี้ถูกรับงานโดยเจ้าหน้าที่ท่านอื่นแล้ว',
+      });
+    }
 
     const updated = await prisma.parcel.update({
       where: { id },
@@ -188,15 +221,25 @@ parcelsRouter.patch('/:id/status', async (req: Request, res: Response) => {
   }
 });
 
-// ปิดงานส่งมอบพัสดุ (ส่งรูปลายเซ็น หรือ รูปถ่ายวางของหน้าห้อง)
+// ปิดงานส่งมอบพัสดุ (ส่งรูปลายเซ็น หรือ รูปถ่ายวางของหน้าห้อง — เฉพาะเจ้าหน้าที่ผู้รับงาน)
 parcelsRouter.post('/:id/deliver', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { signaturePhoto, proofPhoto, deliveryType } = req.body;
+    const { signaturePhoto, proofPhoto, deliveryType, staffId } = req.body;
 
     if (!signaturePhoto && !proofPhoto) {
       return res.status(400).json({
         error: 'ต้องมีรูปลายเซ็นดิจิทัล หรือ รูปถ่ายหลักฐานจุดวางของ',
+      });
+    }
+
+    const existing = await prisma.parcel.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'ไม่พบพัสดุนี้ในระบบ' });
+    }
+    if (existing.staffId && staffId && existing.staffId !== staffId) {
+      return res.status(403).json({
+        error: 'เฉพาะเจ้าหน้าที่ผู้รับงานนี้เท่านั้นที่สามารถปิดงานส่งมอบได้',
       });
     }
 

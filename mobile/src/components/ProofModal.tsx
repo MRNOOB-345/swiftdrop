@@ -106,6 +106,12 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
                 </View>
                 <Text style={styles.detailValue}>{parcel.destination}</Text>
               </View>
+              {parcel.staff && (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>ผู้จัดส่ง:</Text>
+                  <Text style={styles.detailValue}>{parcel.staff.name}</Text>
+                </View>
+              )}
               <View style={styles.detailRow}>
                 <View style={styles.labelWithIcon}>
                   <Calendar size={14} color="#64748B" />

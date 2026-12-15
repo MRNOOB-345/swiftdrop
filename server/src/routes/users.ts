@@ -3,11 +3,18 @@ import { prisma } from '../db';
 
 export const usersRouter = Router();
 
-// ดึงรายชื่อผู้ใช้ทั้งหมด
-usersRouter.get('/', async (_req: Request, res: Response) => {
+// ดึงรายชื่อผู้ใช้ทั้งหมด (รองรับกรอง ?role=STAFF หรือ ?role=RECIPIENT)
+usersRouter.get('/', async (req: Request, res: Response) => {
   try {
+    const { role } = req.query;
+    const where: Record<string, unknown> = {};
+    if (role === 'STAFF' || role === 'RECIPIENT') {
+      where.role = role;
+    }
+
     const users = await prisma.user.findMany({
-      orderBy: { createdAt: 'desc' },
+      where,
+      orderBy: [{ role: 'asc' }, { name: 'asc' }],
     });
     res.json(users);
   } catch (error) {
@@ -15,20 +22,25 @@ usersRouter.get('/', async (_req: Request, res: Response) => {
   }
 });
 
-// เข้าสู่ระบบแบบง่าย (Login ด้วย Email สำหรับการสาธิต)
+// เข้าสู่ระบบด้วย Email (ไม่สนตัวพิมพ์เล็ก-ใหญ่)
 usersRouter.post('/login', async (req: Request, res: Response) => {
   try {
     const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ error: 'Email is required' });
+    if (!email || typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({ error: 'กรุณากรอกอีเมล' });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: email.trim(),
+          mode: 'insensitive',
+        },
+      },
     });
 
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(404).json({ error: 'ไม่พบบัญชีอีเมลนี้ในระบบ' });
     }
 
     res.json(user);
@@ -47,10 +59,10 @@ usersRouter.post('/', async (req: Request, res: Response) => {
 
     const user = await prisma.user.create({
       data: {
-        email,
-        name,
+        email: String(email).trim(),
+        name: String(name).trim(),
         role: role || 'RECIPIENT',
-        department,
+        department: String(department).trim(),
         phone: phone || null,
       },
     });

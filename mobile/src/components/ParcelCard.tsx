@@ -9,6 +9,7 @@ import {
   MessageSquare,
   PenTool,
   FileCheck,
+  Lock,
 } from 'lucide-react-native';
 import { Parcel, User } from '../types';
 
@@ -57,13 +58,25 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
 
   const badge = getStatusBadge();
   const isStaff = currentUser.role === 'STAFF';
+  const isLockedToOtherStaff =
+    isStaff &&
+    parcel.status === 'IN_TRANSIT' &&
+    !!parcel.staffId &&
+    parcel.staffId !== currentUser.id;
+
+  const canDeliverThisJob =
+    isStaff &&
+    parcel.status === 'IN_TRANSIT' &&
+    (!parcel.staffId || parcel.staffId === currentUser.id);
+
+  const canChat = !isLockedToOtherStaff;
 
   return (
     <View style={styles.card}>
       {/* Top Header: Tracking & Status */}
       <View style={styles.cardHeader}>
         <View style={styles.trackingRow}>
-          <Package size={18} color="#2563EB" />
+          <Package size={18} color={isStaff ? '#2563EB' : '#059669'} />
           <Text style={styles.trackingText}>{parcel.trackingNo}</Text>
         </View>
         <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
@@ -74,27 +87,46 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
         </View>
       </View>
 
-      {/* Body: Recipient & Room */}
+      {/* Body: Recipient, Room & Courier Assignment */}
       <View style={styles.cardBody}>
         <Text style={styles.recipientName}>{parcel.recipientName}</Text>
-        <View style={styles.destinationRow}>
+        <View style={styles.infoRow}>
           <MapPin size={14} color="#64748B" />
           <Text style={styles.destinationText}>{parcel.destination}</Text>
         </View>
+
+        {parcel.staff ? (
+          <View style={styles.infoRow}>
+            <Truck size={14} color="#0284C7" />
+            <Text style={styles.courierText}>
+              ผู้จัดส่ง: {parcel.staff.name}
+              {isStaff && parcel.staff.id === currentUser.id ? ' (คุณ)' : ''}
+            </Text>
+          </View>
+        ) : (
+          parcel.status === 'PENDING' && (
+            <View style={styles.infoRow}>
+              <Clock size={14} color="#D97706" />
+              <Text style={styles.poolText}>
+                รอนำจ่าย (กองกลาง - รอคนส่งรับงาน)
+              </Text>
+            </View>
+          )
+        )}
       </View>
 
       {/* Action Footer */}
       <View style={styles.cardFooter}>
-        {/* Chat Button */}
-        <TouchableOpacity
-          style={styles.chatButton}
-          onPress={() => onOpenChat(parcel)}
-        >
-          <MessageSquare size={16} color="#2563EB" />
-          <Text style={styles.chatButtonText}>แชท</Text>
-        </TouchableOpacity>
+        {canChat && (
+          <TouchableOpacity
+            style={styles.chatButton}
+            onPress={() => onOpenChat(parcel)}
+          >
+            <MessageSquare size={16} color="#2563EB" />
+            <Text style={styles.chatButtonText}>แชท</Text>
+          </TouchableOpacity>
+        )}
 
-        {/* Status-dependent Actions */}
         {isStaff && parcel.status === 'PENDING' && (
           <TouchableOpacity
             style={styles.actionBtnPrimary}
@@ -105,7 +137,7 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
           </TouchableOpacity>
         )}
 
-        {isStaff && parcel.status === 'IN_TRANSIT' && (
+        {canDeliverThisJob && (
           <TouchableOpacity
             style={styles.actionBtnSuccess}
             onPress={() => onOpenDelivery(parcel)}
@@ -113,6 +145,15 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
             <PenTool size={16} color="#FFFFFF" />
             <Text style={styles.actionBtnPrimaryText}>เซ็นชื่อส่งมอบ</Text>
           </TouchableOpacity>
+        )}
+
+        {isLockedToOtherStaff && (
+          <View style={styles.lockedBadge}>
+            <Lock size={14} color="#64748B" />
+            <Text style={styles.lockedBadgeText}>
+              กำลังส่งโดย {parcel.staff?.name || 'เจ้าหน้าที่อื่น'}
+            </Text>
+          </View>
         )}
 
         {parcel.status === 'DELIVERED' && (
@@ -172,7 +213,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardBody: {
-    gap: 4,
+    gap: 5,
     marginBottom: 14,
   },
   recipientName: {
@@ -180,7 +221,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1E293B',
   },
-  destinationRow: {
+  infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -188,9 +229,23 @@ const styles = StyleSheet.create({
   destinationText: {
     fontSize: 13,
     color: '#64748B',
+    flex: 1,
+  },
+  courierText: {
+    fontSize: 12,
+    color: '#0369A1',
+    fontWeight: '600',
+    flex: 1,
+  },
+  poolText: {
+    fontSize: 12,
+    color: '#B45309',
+    fontWeight: '600',
+    flex: 1,
   },
   cardFooter: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 8,
@@ -234,6 +289,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+  lockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  lockedBadgeText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
   },
   proofButton: {
     flexDirection: 'row',

@@ -11,12 +11,13 @@ import {
 import { X, CheckCircle2, PenTool, Camera, PackageCheck } from 'lucide-react-native';
 import { SignaturePad } from './SignaturePad';
 import { API_URL } from '../api/config';
-import { Parcel, DeliveryType } from '../types';
+import { Parcel, DeliveryType, User } from '../types';
 import { showAlert } from '../utils/alert';
 
 interface DeliveryModalProps {
   visible: boolean;
   parcel: Parcel | null;
+  currentUser: User;
   onClose: () => void;
   onSuccess: (updatedParcel: Parcel) => void;
 }
@@ -24,6 +25,7 @@ interface DeliveryModalProps {
 export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   visible,
   parcel,
+  currentUser,
   onClose,
   onSuccess,
 }) => {
@@ -50,6 +52,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
         body: JSON.stringify({
           deliveryType: 'SIGNATURE',
           signaturePhoto: svgPathData,
+          staffId: currentUser.id,
         }),
       });
 
@@ -59,7 +62,8 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
         onSuccess(updated);
         onClose();
       } else {
-        showAlert('ผิดพลาด', 'ไม่สามารถปิดงานส่งมอบได้');
+        const err = await deliverRes.json().catch(() => ({}));
+        showAlert('ผิดพลาด', err.error || 'ไม่สามารถปิดงานส่งมอบได้');
       }
     } catch (e) {
       console.error(e);
@@ -80,6 +84,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
         body: JSON.stringify({
           deliveryType: 'PHOTO_DROP',
           proofPhoto: mockPhotoUrl,
+          staffId: currentUser.id,
         }),
       });
 
@@ -89,7 +94,8 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
         onSuccess(updated);
         onClose();
       } else {
-        showAlert('ผิดพลาด', 'ไม่สามารถบันทึกข้อมูลได้');
+        const err = await deliverRes.json().catch(() => ({}));
+        showAlert('ผิดพลาด', err.error || 'ไม่สามารถบันทึกข้อมูลได้');
       }
     } catch (e) {
       console.error(e);

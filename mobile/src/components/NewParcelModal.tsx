@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,35 +9,71 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { X, QrCode, PlusCircle, Building, UserCheck } from 'lucide-react-native';
+import {
+  X,
+  QrCode,
+  PlusCircle,
+  Building,
+  UserCheck,
+  CheckCircle2,
+} from 'lucide-react-native';
 import { API_URL } from '../api/config';
 import { Parcel, User } from '../types';
 import { showAlert } from '../utils/alert';
 
 interface NewParcelModalProps {
   visible: boolean;
-  currentUser: User;
   onClose: () => void;
   onSuccess: (newParcel: Parcel) => void;
 }
 
-const SAMPLE_DESTINATIONS = [
-  { name: 'อ.วิภาดา ศรีสุข', room: 'แผนกการบัญชี (ห้อง 402)' },
-  { name: 'นายเกรียงไกร มั่นคง', room: 'แผนกช่างยนต์ (โรงฝึกงาน 1)' },
-  { name: 'ผอ. สมศักดิ์ เจริญดี', room: 'ห้องผู้อำนวยการ (ชั้น 3 อาคารอำนวยการ)' },
-  { name: 'ฝ่ายทะเบียนและวัดผล', room: 'อาคาร 1 ชั้น 1' },
+const FALLBACK_RECIPIENTS: User[] = [
+  {
+    id: 'recipient-demo-id',
+    email: 'wipada@college.internal',
+    name: 'อ.วิภาดา ศรีสุข',
+    role: 'RECIPIENT',
+    department: 'แผนกการบัญชี (ห้อง 402)',
+    phone: '089-876-5432',
+    createdAt: '',
+  },
+  {
+    id: 'recipient-2-id',
+    email: 'kriengkrai@college.internal',
+    name: 'นายเกรียงไกร มั่นคง',
+    role: 'RECIPIENT',
+    department: 'แผนกช่างยนต์ (โรงฝึกงาน 1)',
+    phone: '086-111-2233',
+    createdAt: '',
+  },
 ];
 
 export const NewParcelModal: React.FC<NewParcelModalProps> = ({
   visible,
-  currentUser,
   onClose,
   onSuccess,
 }) => {
   const [trackingNo, setTrackingNo] = useState('');
-  const [recipientName, setRecipientName] = useState('');
+  const [recipients, setRecipients] = useState<User[]>(FALLBACK_RECIPIENTS);
+  const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
   const [destination, setDestination] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setTrackingNo('');
+    setSelectedRecipient(null);
+    setDestination('');
+
+    fetch(`${API_URL}/users?role=RECIPIENT`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: User[] | null) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setRecipients(data);
+        }
+      })
+      .catch(() => {});
+  }, [visible]);
 
   const handleScanBarcode = () => {
     const randomSuffix = Math.floor(100000 + Math.random() * 900000);
@@ -46,14 +82,22 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
     showAlert('สแกนสำเร็จ', `อ่านค่าบาร์โค้ดพัสดุ: ${mockTracking}`);
   };
 
-  const handleSelectSample = (sample: { name: string; room: string }) => {
-    setRecipientName(sample.name);
-    setDestination(sample.room);
+  const handleSelectRecipient = (user: User) => {
+    setSelectedRecipient(user);
+    setDestination(user.department);
   };
 
   const handleSubmit = async () => {
-    if (!trackingNo.trim() || !recipientName.trim() || !destination.trim()) {
-      showAlert('แจ้งเตือน', 'กรุณากรอกเลขพัสดุ ชื่อผู้รับ และปลายทางให้ครบถ้วน');
+    if (!trackingNo.trim()) {
+      showAlert('แจ้งเตือน', 'กรุณากรอกหรือสแกนเลขพัสดุ (Tracking Number)');
+      return;
+    }
+    if (!selectedRecipient) {
+      showAlert('แจ้งเตือน', 'กรุณาเลือกลูกค้า / ผู้รับพัสดุจากรายการ');
+      return;
+    }
+    if (!destination.trim()) {
+      showAlert('แจ้งเตือน', 'กรุณาระบุปลายทาง / ห้อง / แผนก');
       return;
     }
 
@@ -64,22 +108,22 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           trackingNo: trackingNo.trim(),
-          recipientName: recipientName.trim(),
+          recipientId: selectedRecipient.id,
+          recipientName: selectedRecipient.name,
           destination: destination.trim(),
-          staffId: currentUser.id,
         }),
       });
 
       if (res.ok) {
         const created = await res.json();
-        showAlert('สำเร็จ', 'บันทึกรับพัสดุเข้าระบบเรียบร้อยแล้ว');
+        showAlert(
+          'สำเร็จ',
+          `รับพัสดุเข้ากองกลางแล้ว\nจะแสดงในบัญชีของ ${selectedRecipient.name} ทันที`
+        );
         onSuccess(created);
         onClose();
-        setTrackingNo('');
-        setRecipientName('');
-        setDestination('');
       } else {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         showAlert('ข้อผิดพลาด', err.error || 'ไม่สามารถบันทึกพัสดุได้');
       }
     } catch (e) {
@@ -98,7 +142,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
               <PlusCircle size={22} color="#2563EB" />
-              <Text style={styles.modalTitle}>รับพัสดุใหม่เข้าระบบ</Text>
+              <Text style={styles.modalTitle}>รับพัสดุใหม่เข้ากองกลาง</Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
               <X size={20} color="#64748B" />
@@ -122,33 +166,43 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
               </TouchableOpacity>
             </View>
 
-            {/* Quick Presets */}
-            <Text style={styles.sectionHeading}>
-              เลือกปลายทางด่วน (Quick Presets):
-            </Text>
-            <View style={styles.presetsList}>
-              {SAMPLE_DESTINATIONS.map((item, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={styles.presetChip}
-                  onPress={() => handleSelectSample(item)}
-                >
-                  <Text style={styles.presetChipText}>{item.name}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Recipient Name */}
-            <Text style={styles.label}>ชื่อผู้รับ *</Text>
-            <View style={styles.inputWithIcon}>
-              <UserCheck size={18} color="#64748B" />
-              <TextInput
-                style={styles.textInput}
-                placeholder="ชื่อ-นามสกุล หรือตำแหน่ง"
-                placeholderTextColor="#94A3B8"
-                value={recipientName}
-                onChangeText={setRecipientName}
-              />
+            {/* Real DB Recipient Selector */}
+            <Text style={styles.label}>เลือกลูกค้า / ผู้รับพัสดุ (จากฐานข้อมูล) *</Text>
+            <View style={styles.recipientList}>
+              {recipients.map((user) => {
+                const isSelected = selectedRecipient?.id === user.id;
+                return (
+                  <TouchableOpacity
+                    key={user.id}
+                    style={[
+                      styles.recipientOption,
+                      isSelected && styles.recipientOptionActive,
+                    ]}
+                    onPress={() => handleSelectRecipient(user)}
+                  >
+                    <View style={styles.recipientOptionLeft}>
+                      <UserCheck
+                        size={18}
+                        color={isSelected ? '#059669' : '#64748B'}
+                      />
+                      <View style={styles.recipientTextCol}>
+                        <Text
+                          style={[
+                            styles.recipientOptionName,
+                            isSelected && styles.recipientOptionNameActive,
+                          ]}
+                        >
+                          {user.name}
+                        </Text>
+                        <Text style={styles.recipientOptionDept}>
+                          {user.department}
+                        </Text>
+                      </View>
+                    </View>
+                    {isSelected && <CheckCircle2 size={18} color="#059669" />}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {/* Destination / Room */}
@@ -157,7 +211,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
               <Building size={18} color="#64748B" />
               <TextInput
                 style={styles.textInput}
-                placeholder="เช่น แผนกการเงิน ห้อง 402"
+                placeholder="เลือกผู้รับด้านบน หรือแก้ไขจุดส่งได้"
                 placeholderTextColor="#94A3B8"
                 value={destination}
                 onChangeText={setDestination}
@@ -173,7 +227,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
               {loading ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitBtnText}>บันทึกรับพัสดุเข้าคลัง</Text>
+                <Text style={styles.submitBtnText}>บันทึกรับพัสดุเข้ากองกลาง</Text>
               )}
             </TouchableOpacity>
           </ScrollView>
@@ -231,8 +285,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#334155',
-    marginBottom: 6,
-    marginTop: 12,
+    marginBottom: 8,
+    marginTop: 14,
   },
   trackingInputRow: {
     flexDirection: 'row',
@@ -262,30 +316,44 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  sectionHeading: {
+  recipientList: {
+    gap: 8,
+  },
+  recipientOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+  },
+  recipientOptionActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+  },
+  recipientOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  recipientTextCol: {
+    flex: 1,
+  },
+  recipientOptionName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  recipientOptionNameActive: {
+    color: '#065F46',
+  },
+  recipientOptionDept: {
     fontSize: 12,
     color: '#64748B',
-    marginTop: 14,
-    marginBottom: 8,
-    fontWeight: '600',
-  },
-  presetsList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  presetChip: {
-    backgroundColor: '#EFF6FF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  presetChipText: {
-    fontSize: 12,
-    color: '#1D4ED8',
-    fontWeight: '500',
+    marginTop: 2,
   },
   inputWithIcon: {
     flexDirection: 'row',

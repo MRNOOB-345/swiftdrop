@@ -19,10 +19,12 @@ import {
   Clock,
   Truck,
   CheckCircle2,
-  Users,
+  LogOut,
+  ShieldCheck,
 } from 'lucide-react-native';
 import { API_URL, SOCKET_URL } from './src/api/config';
 import { Parcel, User, DashboardStats, ParcelStatus } from './src/types';
+import { LoginScreen } from './src/components/LoginScreen';
 import { ParcelCard } from './src/components/ParcelCard';
 import { ChatModal } from './src/components/ChatModal';
 import { DeliveryModal } from './src/components/DeliveryModal';
@@ -30,27 +32,10 @@ import { NewParcelModal } from './src/components/NewParcelModal';
 import { ProofModal } from './src/components/ProofModal';
 import { showAlert } from './src/utils/alert';
 
-// ผู้ใช้งานจำลองสำหรับสลับโหมดสาธิต (ID ตรงกับ seed.ts ในฐานข้อมูล)
-const DEMO_STAFF: User = {
-  id: 'staff-demo-id',
-  email: 'staff@swiftdrop.internal',
-  name: 'สมชาย จัดส่งไว (เจ้าหน้าที่)',
-  role: 'STAFF',
-  department: 'ศูนย์กระจายพัสดุและประชาสัมพันธ์',
-  createdAt: new Date().toISOString(),
-};
-
-const DEMO_RECIPIENT: User = {
-  id: 'recipient-demo-id',
-  email: 'wipada@college.internal',
-  name: 'อ.วิภาดา ศรีสุข',
-  role: 'RECIPIENT',
-  department: 'แผนกการบัญชี (ห้อง 402)',
-  createdAt: new Date().toISOString(),
-};
+type StaffScope = 'ALL' | 'MINE';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState<User>(DEMO_STAFF);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     total: 0,
@@ -61,6 +46,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ParcelStatus>('ALL');
+  const [staffScope, setStaffScope] = useState<StaffScope>('ALL');
   const [serverOnline, setServerOnline] = useState(false);
 
   // Modals state
@@ -70,10 +56,22 @@ export default function App() {
   const [newParcelModalVisible, setNewParcelModalVisible] = useState(false);
 
   const fetchData = useCallback(async () => {
+    if (!currentUser) return;
+
     try {
+      const queryParams = new URLSearchParams();
+      if (currentUser.role === 'RECIPIENT') {
+        queryParams.set('recipientId', currentUser.id);
+      } else if (currentUser.role === 'STAFF' && staffScope === 'MINE') {
+        queryParams.set('staffId', currentUser.id);
+      }
+
+      const qs = queryParams.toString();
+      const suffix = qs ? `?${qs}` : '';
+
       const [statsRes, parcelsRes] = await Promise.all([
-        fetch(`${API_URL}/parcels/stats/dashboard`),
-        fetch(`${API_URL}/parcels`),
+        fetch(`${API_URL}/parcels/stats/dashboard${suffix}`),
+        fetch(`${API_URL}/parcels${suffix}`),
       ]);
 
       if (statsRes.ok) {
@@ -90,9 +88,11 @@ export default function App() {
       console.log('Server offline or network issue:', e);
       setServerOnline(false);
     }
-  }, []);
+  }, [currentUser, staffScope]);
 
   useEffect(() => {
+    if (!currentUser) return;
+
     fetchData();
     const interval = setInterval(fetchData, 8000);
 
@@ -107,7 +107,26 @@ export default function App() {
       clearInterval(interval);
       socket.disconnect();
     };
-  }, [fetchData]);
+  }, [currentUser, fetchData]);
+
+  const handleLogin = (user: User) => {
+    setParcels([]);
+    setStats({ total: 0, pending: 0, inTransit: 0, delivered: 0 });
+    setSearchQuery('');
+    setStatusFilter('ALL');
+    setStaffScope('ALL');
+    setCurrentUser(user);
+  };
+
+  const handleLogout = () => {
+    setActiveChatParcel(null);
+    setActiveDeliveryParcel(null);
+    setActiveProofParcel(null);
+    setNewParcelModalVisible(false);
+    setParcels([]);
+    setStats({ total: 0, pending: 0, inTransit: 0, delivered: 0 });
+    setCurrentUser(null);
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -115,32 +134,39 @@ export default function App() {
     setRefreshing(false);
   };
 
-  const toggleRole = () => {
-    if (currentUser.role === 'STAFF') {
-      setCurrentUser(DEMO_RECIPIENT);
-      showAlert('สลับสิทธิ์การใช้งาน', 'ขณะนี้คุณอยู่ในมุมมองของ [ผู้รับพัสดุ: อ.วิภาดา]');
-    } else {
-      setCurrentUser(DEMO_STAFF);
-      showAlert('สลับสิทธิ์การใช้งาน', 'ขณะนี้คุณอยู่ในมุมมองของ [เจ้าหน้าที่จัดส่ง: สมชาย]');
-    }
-  };
-
   const handleStartTransit = async (parcel: Parcel) => {
+    if (!currentUser) return;
+
     try {
       const res = await fetch(`${API_URL}/parcels/${parcel.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'IN_TRANSIT', staffId: currentUser.id }),
       });
+
       if (res.ok) {
         await fetchData();
-        showAlert('สถานะอัปเดต', `พัสดุ ${parcel.trackingNo} อยู่ระหว่างนำส่งแล้ว`);
+        showAlert(
+          'รับงานสำเร็จ',
+          `คุณรับงานจัดส่งพัสดุ ${parcel.trackingNo} แล้ว`
+        );
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showAlert('ไม่สามารถรับงานได้', err.error || 'พัสดุอาจถูกรับงานไปแล้ว');
+        await fetchData();
       }
     } catch (e) {
       console.error(e);
       showAlert('ข้อผิดพลาด', 'ไม่สามารถอัปเดตสถานะพัสดุได้');
     }
   };
+
+  if (!currentUser) {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
+
+  const isStaff = currentUser.role === 'STAFF';
+  const themeColor = isStaff ? '#2563EB' : '#059669';
 
   const filteredParcels = parcels.filter((p) => {
     const query = searchQuery.toLowerCase();
@@ -161,11 +187,23 @@ export default function App() {
         {/* Top Header */}
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <View style={styles.logoBadge}>
+            <View style={[styles.logoBadge, { backgroundColor: themeColor }]}>
               <Package size={22} color="#FFFFFF" />
             </View>
             <View>
-              <Text style={styles.brandTitle}>SwiftDrop</Text>
+              <View style={styles.brandTitleRow}>
+                <Text style={styles.brandTitle}>SwiftDrop</Text>
+                <View
+                  style={[
+                    styles.roleTag,
+                    { backgroundColor: isStaff ? '#EFF6FF' : '#ECFDF5' },
+                  ]}
+                >
+                  <Text style={[styles.roleTagText, { color: themeColor }]}>
+                    {isStaff ? 'เจ้าหน้าที่จัดส่ง' : 'ลูกค้าผู้รับ'}
+                  </Text>
+                </View>
+              </View>
               <View style={styles.statusIndicator}>
                 <View
                   style={[
@@ -173,28 +211,68 @@ export default function App() {
                     { backgroundColor: serverOnline ? '#10B981' : '#EF4444' },
                   ]}
                 />
-                <Text style={styles.onlineText}>
-                  {serverOnline ? 'เซิร์ฟเวอร์ออนไลน์' : 'ออฟไลน์ / รอเชื่อมต่อ'}
+                <Text style={styles.onlineText} numberOfLines={1}>
+                  {currentUser.name}
                 </Text>
               </View>
             </View>
           </View>
 
-          {/* Role Toggle Switcher */}
-          <TouchableOpacity style={styles.roleToggle} onPress={toggleRole}>
-            <Users size={16} color="#2563EB" />
-            <View style={styles.roleTextCol}>
-              <Text style={styles.roleToggleLabel}>สิทธิ์: {currentUser.role}</Text>
-              <Text style={styles.roleToggleName} numberOfLines={1}>
-                {currentUser.name.split(' ')[0]} (กดสลับ)
-              </Text>
-            </View>
+          {/* Logout / Switch Account Button */}
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+            <LogOut size={15} color="#475569" />
+            <Text style={styles.logoutBtnText}>สลับบัญชี</Text>
           </TouchableOpacity>
         </View>
 
+        {/* Role Banner */}
+        {!isStaff ? (
+          <View style={styles.customerBanner}>
+            <ShieldCheck size={16} color="#047857" />
+            <Text style={styles.customerBannerText}>
+              บัญชีลูกค้า: {currentUser.name} • แสดงเฉพาะพัสดุของคุณ
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.staffScopeBar}>
+            <TouchableOpacity
+              style={[
+                styles.scopeTab,
+                staffScope === 'ALL' && styles.scopeTabActive,
+              ]}
+              onPress={() => setStaffScope('ALL')}
+            >
+              <Text
+                style={[
+                  styles.scopeTabText,
+                  staffScope === 'ALL' && styles.scopeTabTextActive,
+                ]}
+              >
+                ทั้งหมด (รวมกองกลาง)
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.scopeTab,
+                staffScope === 'MINE' && styles.scopeTabActive,
+              ]}
+              onPress={() => setStaffScope('MINE')}
+            >
+              <Text
+                style={[
+                  styles.scopeTabText,
+                  staffScope === 'MINE' && styles.scopeTabTextActive,
+                ]}
+              >
+                งานของฉัน ({currentUser.name.split(' ')[0]})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Dashboard Stats (4 Cards) */}
         <View style={styles.statsContainer}>
-          <View style={[styles.statCard, { borderLeftColor: '#3B82F6' }]}>
+          <View style={[styles.statCard, { borderLeftColor: themeColor }]}>
             <Text style={styles.statNumber}>{stats.total}</Text>
             <Text style={styles.statLabel}>พัสดุทั้งหมด</Text>
           </View>
@@ -251,7 +329,13 @@ export default function App() {
             return (
               <TouchableOpacity
                 key={s}
-                style={[styles.filterChip, isActive && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  isActive && {
+                    backgroundColor: themeColor,
+                    borderColor: themeColor,
+                  },
+                ]}
                 onPress={() => setStatusFilter(s)}
               >
                 <Text
@@ -291,7 +375,9 @@ export default function App() {
               <Text style={styles.emptyTitle}>ไม่พบรายการพัสดุ</Text>
               <Text style={styles.emptySubtitle}>
                 {serverOnline
-                  ? 'ยังไม่มีรายการพัสดุในหมวดหมู่นี้'
+                  ? isStaff
+                    ? 'ยังไม่มีรายการพัสดุในหมวดหมู่นี้'
+                    : 'ยังไม่มีพัสดุที่จัดส่งถึงคุณในหมวดหมู่นี้'
                   : 'กำลังเชื่อมต่อ / ปลุกเซิร์ฟเวอร์ Cloud (รอสักครู่แล้วดึงลงเพื่อรีเฟรช)'}
               </Text>
             </View>
@@ -299,7 +385,7 @@ export default function App() {
         />
 
         {/* Floating Action Button (Only for Staff) */}
-        {currentUser.role === 'STAFF' && (
+        {isStaff && (
           <TouchableOpacity
             style={styles.fab}
             onPress={() => setNewParcelModalVisible(true)}
@@ -313,7 +399,6 @@ export default function App() {
       {/* Modals */}
       <NewParcelModal
         visible={newParcelModalVisible}
-        currentUser={currentUser}
         onClose={() => setNewParcelModalVisible(false)}
         onSuccess={() => fetchData()}
       />
@@ -321,6 +406,7 @@ export default function App() {
       <DeliveryModal
         visible={!!activeDeliveryParcel}
         parcel={activeDeliveryParcel}
+        currentUser={currentUser}
         onClose={() => setActiveDeliveryParcel(null)}
         onSuccess={() => fetchData()}
       />
@@ -359,9 +445,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 10,
+    paddingBottom: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
@@ -369,21 +455,36 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    flex: 1,
+    marginRight: 8,
   },
   logoBadge: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#2563EB',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  brandTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   brandTitle: {
     fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.5,
+  },
+  roleTag: {
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+  },
+  roleTagText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   statusIndicator: {
     flexDirection: 'row',
@@ -397,33 +498,73 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   onlineText: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
   },
-  roleToggle: {
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  logoutBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  customerBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#EFF6FF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    maxWidth: 170,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A7F3D0',
   },
-  roleTextCol: {
-    flexShrink: 1,
-  },
-  roleToggleLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#1E40AF',
-  },
-  roleToggleName: {
+  customerBannerText: {
     fontSize: 12,
+    color: '#065F46',
     fontWeight: '600',
-    color: '#1D4ED8',
+    flex: 1,
+  },
+  staffScopeBar: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 12,
+    padding: 3,
+    gap: 4,
+  },
+  scopeTab: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  scopeTabActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  scopeTabText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  scopeTabTextActive: {
+    color: '#2563EB',
+    fontWeight: '700',
   },
   statsContainer: {
     flexDirection: 'row',
@@ -492,10 +633,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-  },
-  filterChipActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
   },
   filterChipText: {
     fontSize: 12,
