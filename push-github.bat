@@ -27,14 +27,34 @@ findstr /c:"expo-camera" "%~dp0mobile\package.json" >nul 2>&1
 if errorlevel 1 goto :install_camera_deps
 findstr /c:"expo-image-picker" "%~dp0mobile\package.json" >nul 2>&1
 if errorlevel 1 goto :install_camera_deps
+if not exist "%~dp0mobile\node_modules\expo-camera\package.json" goto :repair_camera_deps
+if not exist "%~dp0mobile\node_modules\expo-image-picker\package.json" goto :repair_camera_deps
 goto :check_repo
 
 :install_camera_deps
 where npx >nul 2>&1
 if errorlevel 1 goto :no_node
-echo [0.5/4] Installing expo-camera and expo-image-picker into mobile...
+echo [0.5/4] Cleaning stale folders and installing expo-camera and expo-image-picker...
+if exist "%~dp0mobile\node_modules\expo-camera" rmdir /s /q "%~dp0mobile\node_modules\expo-camera"
+if exist "%~dp0mobile\node_modules\expo-image-picker" rmdir /s /q "%~dp0mobile\node_modules\expo-image-picker"
+for /d %%D in ("%~dp0mobile\node_modules\.expo-camera-*") do rmdir /s /q "%%~D"
+for /d %%D in ("%~dp0mobile\node_modules\.expo-image-picker-*") do rmdir /s /q "%%~D"
 cd /d "%~dp0mobile"
 call npx expo install expo-camera expo-image-picker
+if errorlevel 1 goto :error
+cd /d "%~dp0"
+goto :check_repo
+
+:repair_camera_deps
+where npm >nul 2>&1
+if errorlevel 1 goto :no_node
+echo [0.5/4] Repairing expo-camera and expo-image-picker in node_modules...
+if exist "%~dp0mobile\node_modules\expo-camera" rmdir /s /q "%~dp0mobile\node_modules\expo-camera"
+if exist "%~dp0mobile\node_modules\expo-image-picker" rmdir /s /q "%~dp0mobile\node_modules\expo-image-picker"
+for /d %%D in ("%~dp0mobile\node_modules\.expo-camera-*") do rmdir /s /q "%%~D"
+for /d %%D in ("%~dp0mobile\node_modules\.expo-image-picker-*") do rmdir /s /q "%%~D"
+cd /d "%~dp0mobile"
+call npm install --no-audit --no-fund
 if errorlevel 1 goto :error
 cd /d "%~dp0"
 
