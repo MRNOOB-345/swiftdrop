@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import {
   Package,
   MapPin,
@@ -10,6 +10,10 @@ import {
   PenTool,
   FileCheck,
   Lock,
+  Edit3,
+  Trash2,
+  Star,
+  Eye,
 } from 'lucide-react-native';
 import { Parcel, User } from '../types';
 
@@ -20,6 +24,12 @@ interface ParcelCardProps {
   onOpenDelivery: (parcel: Parcel) => void;
   onOpenProof: (parcel: Parcel) => void;
   onStartTransit: (parcel: Parcel) => void;
+  onEdit?: (parcel: Parcel) => void;
+  onDelete?: (parcel: Parcel) => void;
+}
+
+function isRealImageUri(uri?: string | null): uri is string {
+  return !!uri && (uri.startsWith('data:image') || uri.startsWith('http'));
 }
 
 export const ParcelCard: React.FC<ParcelCardProps> = ({
@@ -29,6 +39,8 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
   onOpenDelivery,
   onOpenProof,
   onStartTransit,
+  onEdit,
+  onDelete,
 }) => {
   const getStatusBadge = () => {
     switch (parcel.status) {
@@ -70,15 +82,29 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
     (!parcel.staffId || parcel.staffId === currentUser.id);
 
   const canChat = !isLockedToOtherStaff;
+  const hasPhoto = isRealImageUri(parcel.parcelPhoto);
 
   return (
     <View style={styles.card}>
-      {/* Top Header: Tracking & Status */}
+      {/* Top Header: Tracking, Priority & Status */}
       <View style={styles.cardHeader}>
-        <View style={styles.trackingRow}>
-          <Package size={18} color={isStaff ? '#2563EB' : '#059669'} />
-          <Text style={styles.trackingText}>{parcel.trackingNo}</Text>
+        <View style={styles.trackingGroup}>
+          <View style={styles.trackingRow}>
+            <Package size={18} color={isStaff ? '#2563EB' : '#059669'} />
+            <Text style={styles.trackingText}>{parcel.trackingNo}</Text>
+          </View>
+          {parcel.priority === 'URGENT' && (
+            <View style={styles.urgentBadge}>
+              <Text style={styles.urgentBadgeText}>ด่วนมาก</Text>
+            </View>
+          )}
+          {parcel.priority === 'FRAGILE' && (
+            <View style={styles.fragileBadge}>
+              <Text style={styles.fragileBadgeText}>ระวังแตก</Text>
+            </View>
+          )}
         </View>
+
         <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
           {badge.icon}
           <Text style={[styles.statusText, { color: badge.text }]}>
@@ -87,43 +113,107 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
         </View>
       </View>
 
-      {/* Body: Recipient, Room & Courier Assignment */}
-      <View style={styles.cardBody}>
-        <Text style={styles.recipientName}>{parcel.recipientName}</Text>
-        <View style={styles.infoRow}>
-          <MapPin size={14} color="#64748B" />
-          <Text style={styles.destinationText}>{parcel.destination}</Text>
-        </View>
+      {/* Body: Optional Thumbnail + Recipient, Room, Note, Courier */}
+      <View style={styles.bodyWrapper}>
+        {hasPhoto && (
+          <Image
+            source={{ uri: parcel.parcelPhoto! }}
+            style={styles.parcelThumb}
+          />
+        )}
 
-        {parcel.staff ? (
+        <View style={styles.cardBody}>
+          <Text style={styles.recipientName}>{parcel.recipientName}</Text>
           <View style={styles.infoRow}>
-            <Truck size={14} color="#0284C7" />
-            <Text style={styles.courierText}>
-              ผู้จัดส่ง: {parcel.staff.name}
-              {isStaff && parcel.staff.id === currentUser.id ? ' (คุณ)' : ''}
-            </Text>
+            <MapPin size={14} color="#64748B" />
+            <Text style={styles.destinationText}>{parcel.destination}</Text>
           </View>
-        ) : (
-          parcel.status === 'PENDING' && (
+
+          {parcel.note ? (
+            <Text style={styles.noteLine} numberOfLines={1}>
+              หมายเหตุ: {parcel.note}
+            </Text>
+          ) : null}
+
+          {parcel.staff ? (
             <View style={styles.infoRow}>
-              <Clock size={14} color="#D97706" />
-              <Text style={styles.poolText}>
-                รอนำจ่าย (กองกลาง - รอคนส่งรับงาน)
+              <Truck size={14} color="#0284C7" />
+              <Text style={styles.courierText}>
+                ผู้จัดส่ง: {parcel.staff.name}
+                {isStaff && parcel.staff.id === currentUser.id ? ' (คุณ)' : ''}
               </Text>
             </View>
-          )
-        )}
+          ) : (
+            parcel.status === 'PENDING' && (
+              <View style={styles.infoRow}>
+                <Clock size={14} color="#D97706" />
+                <Text style={styles.poolText}>
+                  รอนำจ่าย (กองกลาง - รอคนส่งรับงาน)
+                </Text>
+              </View>
+            )
+          )}
+
+          {typeof parcel.rating === 'number' && (
+            <View style={styles.ratingRow}>
+              <Star size={13} color="#F59E0B" fill="#F59E0B" />
+              <Text style={styles.ratingText}>
+                คะแนน {parcel.rating}/5
+                {parcel.feedback ? ` • "${parcel.feedback}"` : ''}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
 
       {/* Action Footer */}
       <View style={styles.cardFooter}>
+        {/* Detail / Proof Button */}
+        <TouchableOpacity
+          style={parcel.status === 'DELIVERED' ? styles.proofButton : styles.detailButton}
+          onPress={() => onOpenProof(parcel)}
+        >
+          {parcel.status === 'DELIVERED' ? (
+            <FileCheck size={15} color="#15803D" />
+          ) : (
+            <Eye size={15} color="#475569" />
+          )}
+          <Text
+            style={
+              parcel.status === 'DELIVERED'
+                ? styles.proofButtonText
+                : styles.detailButtonText
+            }
+          >
+            {parcel.status === 'DELIVERED' ? 'หลักฐาน / ให้คะแนน' : 'รายละเอียด'}
+          </Text>
+        </TouchableOpacity>
+
         {canChat && (
           <TouchableOpacity
             style={styles.chatButton}
             onPress={() => onOpenChat(parcel)}
           >
-            <MessageSquare size={16} color="#2563EB" />
+            <MessageSquare size={15} color="#2563EB" />
             <Text style={styles.chatButtonText}>แชท</Text>
+          </TouchableOpacity>
+        )}
+
+        {isStaff && parcel.status === 'PENDING' && onEdit && (
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() => onEdit(parcel)}
+          >
+            <Edit3 size={15} color="#0369A1" />
+          </TouchableOpacity>
+        )}
+
+        {isStaff && parcel.status === 'PENDING' && onDelete && (
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={() => onDelete(parcel)}
+          >
+            <Trash2 size={15} color="#DC2626" />
           </TouchableOpacity>
         )}
 
@@ -132,7 +222,7 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
             style={styles.actionBtnPrimary}
             onPress={() => onStartTransit(parcel)}
           >
-            <Truck size={16} color="#FFFFFF" />
+            <Truck size={15} color="#FFFFFF" />
             <Text style={styles.actionBtnPrimaryText}>เริ่มนำส่ง</Text>
           </TouchableOpacity>
         )}
@@ -142,7 +232,7 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
             style={styles.actionBtnSuccess}
             onPress={() => onOpenDelivery(parcel)}
           >
-            <PenTool size={16} color="#FFFFFF" />
+            <PenTool size={15} color="#FFFFFF" />
             <Text style={styles.actionBtnPrimaryText}>เซ็นชื่อส่งมอบ</Text>
           </TouchableOpacity>
         )}
@@ -154,16 +244,6 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
               กำลังส่งโดย {parcel.staff?.name || 'เจ้าหน้าที่อื่น'}
             </Text>
           </View>
-        )}
-
-        {parcel.status === 'DELIVERED' && (
-          <TouchableOpacity
-            style={styles.proofButton}
-            onPress={() => onOpenProof(parcel)}
-          >
-            <FileCheck size={16} color="#15803D" />
-            <Text style={styles.proofButtonText}>ดูหลักฐาน</Text>
-          </TouchableOpacity>
         )}
       </View>
     </View>
@@ -189,16 +269,46 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
+    gap: 8,
+  },
+  trackingGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
   },
   trackingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   trackingText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  urgentBadge: {
+    backgroundColor: '#FEE2E2',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  urgentBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  fragileBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  fragileBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#B45309',
   },
   statusBadge: {
     flexDirection: 'row',
@@ -212,9 +322,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  cardBody: {
-    gap: 5,
+  bodyWrapper: {
+    flexDirection: 'row',
+    gap: 12,
     marginBottom: 14,
+  },
+  parcelThumb: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cardBody: {
+    flex: 1,
+    gap: 4,
   },
   recipientName: {
     fontSize: 16,
@@ -231,6 +354,11 @@ const styles = StyleSheet.create({
     color: '#64748B',
     flex: 1,
   },
+  noteLine: {
+    fontSize: 12,
+    color: '#475569',
+    fontStyle: 'italic',
+  },
   courierText: {
     fontSize: 12,
     color: '#0369A1',
@@ -243,50 +371,86 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  ratingText: {
+    fontSize: 12,
+    color: '#B45309',
+    fontWeight: '600',
+    flex: 1,
+  },
   cardFooter: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 8,
+    gap: 7,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: '#F8FAFC',
   },
+  detailButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+  },
+  detailButtonText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
+  },
   chatButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     borderRadius: 10,
     backgroundColor: '#EFF6FF',
   },
   chatButtonText: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#2563EB',
     fontWeight: '600',
+  },
+  editButton: {
+    padding: 8,
+    borderRadius: 10,
+    backgroundColor: '#E0F2FE',
+  },
+  deleteButton: {
+    padding: 8,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
   },
   actionBtnPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     borderRadius: 10,
     backgroundColor: '#0284C7',
   },
   actionBtnSuccess: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     borderRadius: 10,
     backgroundColor: '#10B981',
   },
   actionBtnPrimaryText: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#FFFFFF',
     fontWeight: '700',
   },
@@ -309,14 +473,14 @@ const styles = StyleSheet.create({
   proofButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     borderRadius: 10,
     backgroundColor: '#DCFCE7',
   },
   proofButtonText: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#15803D',
     fontWeight: '600',
   },

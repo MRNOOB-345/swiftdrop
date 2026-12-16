@@ -7,12 +7,21 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  Image,
 } from 'react-native';
-import { X, CheckCircle2, PenTool, Camera, PackageCheck } from 'lucide-react-native';
+import {
+  X,
+  CheckCircle2,
+  PenTool,
+  Camera,
+  PackageCheck,
+  Image as ImageIcon,
+} from 'lucide-react-native';
 import { SignaturePad } from './SignaturePad';
 import { API_URL } from '../api/config';
 import { Parcel, DeliveryType, User } from '../types';
 import { showAlert } from '../utils/alert';
+import { capturePhotoAsDataUrl } from '../utils/camera';
 
 interface DeliveryModalProps {
   visible: boolean;
@@ -31,12 +40,12 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
 }) => {
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('SIGNATURE');
   const [loading, setLoading] = useState(false);
-  const [proofPhotoCaptured, setProofPhotoCaptured] = useState(false);
+  const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
       setDeliveryType('SIGNATURE');
-      setProofPhotoCaptured(false);
+      setProofPhotoDataUrl(null);
     }
   }, [visible, parcel?.id]);
 
@@ -73,17 +82,27 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
     }
   };
 
+  const handleCaptureProofPhoto = async (source: 'camera' | 'library') => {
+    const dataUrl = await capturePhotoAsDataUrl(source);
+    if (dataUrl) {
+      setProofPhotoDataUrl(dataUrl);
+    }
+  };
+
   const handleConfirmPhotoDrop = async () => {
+    if (!proofPhotoDataUrl) {
+      showAlert('แจ้งเตือน', 'กรุณาถ่ายรูปหรือเลือกรูปภาพจุดวางพัสดุก่อนยืนยัน');
+      return;
+    }
+
     try {
       setLoading(true);
-      const mockPhotoUrl = `/uploads/proof-drop-${parcel.trackingNo}.jpg`;
-
       const deliverRes = await fetch(`${API_URL}/parcels/${parcel.id}/deliver`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deliveryType: 'PHOTO_DROP',
-          proofPhoto: mockPhotoUrl,
+          proofPhoto: proofPhotoDataUrl,
           staffId: currentUser.id,
         }),
       });
@@ -166,7 +185,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
                     deliveryType === 'PHOTO_DROP' && styles.typeTabTextActive,
                   ]}
                 >
-                  วางของหน้าห้อง (ภาพถ่าย)
+                  วางของหน้าห้อง (ภาพถ่ายจริง)
                 </Text>
               </TouchableOpacity>
             </View>
@@ -182,33 +201,54 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
               </View>
             ) : (
               <View style={styles.photoDropContainer}>
-                <View style={styles.photoPlaceholder}>
-                  <Camera size={48} color="#94A3B8" />
-                  <Text style={styles.photoGuideTitle}>ถ่ายภาพจุดวางพัสดุหน้าห้อง</Text>
-                  <Text style={styles.photoGuideSubtitle}>
-                    (กรณีผู้รับไม่อยู่โต๊ะ หรืออนุญาตให้ฝากวางไว้)
-                  </Text>
+                {proofPhotoDataUrl ? (
+                  <View style={styles.previewWrapper}>
+                    <Image
+                      source={{ uri: proofPhotoDataUrl }}
+                      style={styles.previewImage}
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.photoPlaceholder}>
+                    <Camera size={48} color="#94A3B8" />
+                    <Text style={styles.photoGuideTitle}>
+                      ถ่ายภาพจริงจุดวางพัสดุหน้าห้อง
+                    </Text>
+                    <Text style={styles.photoGuideSubtitle}>
+                      (กรณีผู้รับไม่อยู่โต๊ะ หรืออนุญาตให้ฝากวางไว้)
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.photoButtonsRow}>
+                  <TouchableOpacity
+                    style={[styles.captureBtn, { flex: 1 }]}
+                    onPress={() => handleCaptureProofPhoto('camera')}
+                  >
+                    <Camera size={18} color="#FFFFFF" />
+                    <Text style={styles.captureBtnText}>
+                      {proofPhotoDataUrl ? 'ถ่ายรูปใหม่' : 'เปิดกล้องถ่ายรูป'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.libraryBtn}
+                    onPress={() => handleCaptureProofPhoto('library')}
+                  >
+                    <ImageIcon size={18} color="#0284C7" />
+                    <Text style={styles.libraryBtnText}>เลือกรูป</Text>
+                  </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.captureBtn}
-                  onPress={() => setProofPhotoCaptured(true)}
-                >
-                  <Camera size={18} color="#FFFFFF" />
-                  <Text style={styles.captureBtnText}>
-                    {proofPhotoCaptured
-                      ? '✓ ถ่ายภาพสำเร็จแล้ว (กดถ่ายใหม่)'
-                      : 'กดชัตเตอร์ถ่ายภาพหลักฐาน'}
-                  </Text>
-                </TouchableOpacity>
-
-                {proofPhotoCaptured && (
+                {proofPhotoDataUrl && (
                   <TouchableOpacity
                     style={styles.confirmPhotoBtn}
                     onPress={handleConfirmPhotoDrop}
                   >
                     <CheckCircle2 size={18} color="#FFFFFF" />
-                    <Text style={styles.confirmPhotoBtnText}>ยืนยันการวางส่งมอบ</Text>
+                    <Text style={styles.confirmPhotoBtnText}>
+                      ยืนยันภาพถ่ายและส่งมอบพัสดุ
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -320,12 +360,12 @@ const styles = StyleSheet.create({
   },
   photoDropContainer: {
     alignItems: 'center',
-    gap: 16,
+    gap: 14,
     paddingVertical: 10,
   },
   photoPlaceholder: {
     width: '100%',
-    height: 180,
+    height: 190,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: '#CBD5E1',
@@ -334,6 +374,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
+  },
+  previewWrapper: {
+    width: '100%',
+    height: 220,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#0F172A',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
   },
   photoGuideTitle: {
     fontSize: 15,
@@ -344,19 +398,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#94A3B8',
   },
+  photoButtonsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
   captureBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#0284C7',
     paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     borderRadius: 12,
-    width: '100%',
     justifyContent: 'center',
   },
   captureBtnText: {
     color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  libraryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    justifyContent: 'center',
+  },
+  libraryBtnText: {
+    color: '#0284C7',
     fontSize: 14,
     fontWeight: '700',
   },

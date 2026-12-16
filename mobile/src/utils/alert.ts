@@ -14,3 +14,24 @@ export function showAlert(title: string, message?: string): void {
   }
   Alert.alert(title, message);
 }
+
+/** Cross-platform confirmation dialog helper. */
+export function showConfirm(
+  title: string,
+  message: string,
+  onConfirm: () => void
+): void {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(`${title}\n${message}`)) {
+        onConfirm();
+      }
+    }
+    return;
+  }
+
+  Alert.alert(title, message, [
+    { text: 'ยกเลิก', style: 'cancel' },
+    { text: 'ยืนยัน', style: 'destructive', onPress: onConfirm },
+  ]);
+}

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import type { Server as SocketIOServer } from 'socket.io';
 import { prisma } from '../db';
+import { USER_PUBLIC_SELECT } from '../utils/security';
 
 export const messagesRouter = Router();
 
@@ -11,7 +12,7 @@ messagesRouter.get('/:parcelId', async (req: Request, res: Response) => {
     const messages = await prisma.message.findMany({
       where: { parcelId },
       orderBy: { createdAt: 'asc' },
-      include: { sender: true },
+      include: { sender: { select: USER_PUBLIC_SELECT } },
     });
     res.json(messages);
   } catch (error) {
@@ -35,7 +36,7 @@ messagesRouter.post('/', async (req: Request, res: Response) => {
         senderRole: senderRole || 'STAFF',
         text,
       },
-      include: { sender: true },
+      include: { sender: { select: USER_PUBLIC_SELECT } },
     });
 
     const io = req.app.get('io') as SocketIOServer | undefined;

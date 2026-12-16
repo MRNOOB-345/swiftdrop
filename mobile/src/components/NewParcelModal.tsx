@@ -8,23 +8,33 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import {
   X,
   QrCode,
   PlusCircle,
+  Edit3,
   Building,
   UserCheck,
   CheckCircle2,
+  Camera,
+  Image as ImageIcon,
+  Trash2,
+  Sparkles,
+  FileText,
 } from 'lucide-react-native';
 import { API_URL } from '../api/config';
-import { Parcel, User } from '../types';
+import { Parcel, ParcelPriority, User } from '../types';
 import { showAlert } from '../utils/alert';
+import { capturePhotoAsDataUrl } from '../utils/camera';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
 
 interface NewParcelModalProps {
   visible: boolean;
+  editingParcel?: Parcel | null;
   onClose: () => void;
-  onSuccess: (newParcel: Parcel) => void;
+  onSuccess: (parcel: Parcel) => void;
 }
 
 const FALLBACK_RECIPIENTS: User[] = [
@@ -48,38 +58,100 @@ const FALLBACK_RECIPIENTS: User[] = [
   },
 ];
 
+const PRIORITY_OPTIONS: Array<{
+  value: ParcelPriority;
+  label: string;
+  activeBg: string;
+  activeBorder: string;
+  activeText: string;
+}> = [
+  {
+    value: 'NORMAL',
+    label: '📦 ทั่วไป',
+    activeBg: '#EFF6FF',
+    activeBorder: '#2563EB',
+    activeText: '#1D4ED8',
+  },
+  {
+    value: 'URGENT',
+    label: '🔴 ด่วนมาก',
+    activeBg: '#FEF2F2',
+    activeBorder: '#DC2626',
+    activeText: '#B91C1C',
+  },
+  {
+    value: 'FRAGILE',
+    label: '⚠️ แตกหักง่าย',
+    activeBg: '#FFFBEB',
+    activeBorder: '#D97706',
+    activeText: '#B45309',
+  },
+];
+
 export const NewParcelModal: React.FC<NewParcelModalProps> = ({
   visible,
+  editingParcel,
   onClose,
   onSuccess,
 }) => {
+  const isEditing = !!editingParcel;
+
   const [trackingNo, setTrackingNo] = useState('');
   const [recipients, setRecipients] = useState<User[]>(FALLBACK_RECIPIENTS);
   const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
   const [destination, setDestination] = useState('');
+  const [priority, setPriority] = useState<ParcelPriority>('NORMAL');
+  const [note, setNote] = useState('');
+  const [parcelPhoto, setParcelPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setTrackingNo('');
-    setSelectedRecipient(null);
-    setDestination('');
+
+    if (editingParcel) {
+      setTrackingNo(editingParcel.trackingNo);
+      setDestination(editingParcel.destination);
+      setPriority(editingParcel.priority || 'NORMAL');
+      setNote(editingParcel.note || '');
+      setParcelPhoto(editingParcel.parcelPhoto || null);
+    } else {
+      setTrackingNo('');
+      setSelectedRecipient(null);
+      setDestination('');
+      setPriority('NORMAL');
+      setNote('');
+      setParcelPhoto(null);
+    }
 
     fetch(`${API_URL}/users?role=RECIPIENT`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: User[] | null) => {
         if (Array.isArray(data) && data.length > 0) {
           setRecipients(data);
+          if (editingParcel) {
+            const matched =
+              data.find((u) => u.id === editingParcel.recipientId) ||
+              editingParcel.recipient ||
+              null;
+            setSelectedRecipient(matched);
+          }
         }
       })
-      .catch(() => {});
-  }, [visible]);
+      .catch(() => {
+        if (editingParcel) {
+          const matched =
+            FALLBACK_RECIPIENTS.find((u) => u.id === editingParcel.recipientId) ||
+            editingParcel.recipient ||
+            null;
+          setSelectedRecipient(matched);
+        }
+      });
+  }, [visible, editingParcel]);
 
-  const handleScanBarcode = () => {
+  const handleQuickRandomTracking = () => {
     const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-    const mockTracking = `SD-TH-${randomSuffix}`;
-    setTrackingNo(mockTracking);
-    showAlert('สแกนสำเร็จ', `อ่านค่าบาร์โค้ดพัสดุ: ${mockTracking}`);
+    setTrackingNo(`SD-TH-${randomSuffix}`);
   };
 
   const handleSelectRecipient = (user: User) => {
@@ -87,12 +159,19 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
     setDestination(user.department);
   };
 
+  const handlePickParcelPhoto = async (source: 'camera' | 'library') => {
+    const dataUrl = await capturePhotoAsDataUrl(source);
+    if (dataUrl) {
+      setParcelPhoto(dataUrl);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!trackingNo.trim()) {
       showAlert('แจ้งเตือน', 'กรุณากรอกหรือสแกนเลขพัสดุ (Tracking Number)');
       return;
     }
-    if (!selectedRecipient) {
+    if (!selectedRecipient && !isEditing) {
       showAlert('แจ้งเตือน', 'กรุณาเลือกลูกค้า / ผู้รับพัสดุจากรายการ');
       return;
     }
@@ -103,24 +182,35 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
 
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/parcels`, {
-        method: 'POST',
+      const url = isEditing
+        ? `${API_URL}/parcels/${editingParcel!.id}`
+        : `${API_URL}/parcels`;
+      const method = isEditing ? 'PATCH' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           trackingNo: trackingNo.trim(),
-          recipientId: selectedRecipient.id,
-          recipientName: selectedRecipient.name,
+          recipientId: selectedRecipient?.id || editingParcel?.recipientId || null,
+          recipientName:
+            selectedRecipient?.name || editingParcel?.recipientName || '',
           destination: destination.trim(),
+          priority,
+          note: note.trim() || null,
+          parcelPhoto: parcelPhoto || null,
         }),
       });
 
       if (res.ok) {
-        const created = await res.json();
+        const saved: Parcel = await res.json();
         showAlert(
           'สำเร็จ',
-          `รับพัสดุเข้ากองกลางแล้ว\nจะแสดงในบัญชีของ ${selectedRecipient.name} ทันที`
+          isEditing
+            ? 'แก้ไขรายละเอียดพัสดุเรียบร้อยแล้ว'
+            : `รับพัสดุเข้ากองกลางแล้ว\nจะแสดงในบัญชีของ ${saved.recipientName} ทันที`
         );
-        onSuccess(created);
+        onSuccess(saved);
         onClose();
       } else {
         const err = await res.json().catch(() => ({}));
@@ -141,8 +231,14 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
-              <PlusCircle size={22} color="#2563EB" />
-              <Text style={styles.modalTitle}>รับพัสดุใหม่เข้ากองกลาง</Text>
+              {isEditing ? (
+                <Edit3 size={22} color="#0284C7" />
+              ) : (
+                <PlusCircle size={22} color="#2563EB" />
+              )}
+              <Text style={styles.modalTitle}>
+                {isEditing ? 'แก้ไขรายละเอียดพัสดุ' : 'รับพัสดุใหม่เข้ากองกลาง'}
+              </Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
               <X size={20} color="#64748B" />
@@ -150,7 +246,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
           </View>
 
           <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-            {/* Tracking Field + Scan Button */}
+            {/* Tracking Field + Real Camera Scanner + Quick Random */}
             <Text style={styles.label}>เลขพัสดุ / Tracking Number *</Text>
             <View style={styles.trackingInputRow}>
               <TextInput
@@ -160,10 +256,81 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
                 value={trackingNo}
                 onChangeText={setTrackingNo}
               />
-              <TouchableOpacity style={styles.scanBtn} onPress={handleScanBarcode}>
+              <TouchableOpacity
+                style={styles.scanBtn}
+                onPress={() => setScannerVisible(true)}
+              >
                 <QrCode size={18} color="#FFFFFF" />
                 <Text style={styles.scanBtnText}>สแกนกล้อง</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.randomBtn}
+                onPress={handleQuickRandomTracking}
+              >
+                <Sparkles size={16} color="#1D4ED8" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Real Box Intake Photo */}
+            <Text style={styles.label}>ภาพถ่ายหน้ากล่องพัสดุ (ไม่บังคับ)</Text>
+            {parcelPhoto ? (
+              <View style={styles.photoPreviewBox}>
+                <Image source={{ uri: parcelPhoto }} style={styles.photoPreview} />
+                <TouchableOpacity
+                  style={styles.removePhotoBtn}
+                  onPress={() => setParcelPhoto(null)}
+                >
+                  <Trash2 size={15} color="#DC2626" />
+                  <Text style={styles.removePhotoText}>ลบรูปภาพ</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.photoActionsRow}>
+                <TouchableOpacity
+                  style={styles.photoBtn}
+                  onPress={() => handlePickParcelPhoto('camera')}
+                >
+                  <Camera size={16} color="#2563EB" />
+                  <Text style={styles.photoBtnText}>ถ่ายรูปกล่องจริง</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.photoBtn}
+                  onPress={() => handlePickParcelPhoto('library')}
+                >
+                  <ImageIcon size={16} color="#0284C7" />
+                  <Text style={styles.photoBtnText}>เลือกรูป</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Priority Picker */}
+            <Text style={styles.label}>ระดับความด่วน / ประเภทพัสดุ</Text>
+            <View style={styles.priorityRow}>
+              {PRIORITY_OPTIONS.map((opt) => {
+                const isActive = priority === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[
+                      styles.priorityChip,
+                      isActive && {
+                        backgroundColor: opt.activeBg,
+                        borderColor: opt.activeBorder,
+                      },
+                    ]}
+                    onPress={() => setPriority(opt.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.priorityText,
+                        isActive && { color: opt.activeText, fontWeight: '700' },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {/* Real DB Recipient Selector */}
@@ -218,6 +385,19 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
               />
             </View>
 
+            {/* Note */}
+            <Text style={styles.label}>หมายเหตุเพิ่มเติม</Text>
+            <View style={styles.inputWithIcon}>
+              <FileText size={18} color="#64748B" />
+              <TextInput
+                style={styles.textInput}
+                placeholder="เช่น กล่องใหญ่ วางหน้าห้องได้ถ้าไม่อยู่"
+                placeholderTextColor="#94A3B8"
+                value={note}
+                onChangeText={setNote}
+              />
+            </View>
+
             {/* Submit Button */}
             <TouchableOpacity
               style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
@@ -227,12 +407,24 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
               {loading ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitBtnText}>บันทึกรับพัสดุเข้ากองกลาง</Text>
+                <Text style={styles.submitBtnText}>
+                  {isEditing ? 'บันทึกการแก้ไข' : 'บันทึกรับพัสดุเข้ากองกลาง'}
+                </Text>
               )}
             </TouchableOpacity>
           </ScrollView>
         </View>
       </View>
+
+      {/* Real Barcode / QR Scanner Modal */}
+      <BarcodeScannerModal
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+        onScanned={(code) => {
+          setTrackingNo(code);
+          showAlert('สแกนสำเร็จ', `อ่านรหัสพัสดุ: ${code}`);
+        }}
+      />
     </Modal>
   );
 };
@@ -247,7 +439,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '90%',
+    maxHeight: '92%',
     paddingBottom: 24,
     width: '100%',
     maxWidth: 640,
@@ -308,13 +500,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#0284C7',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: 12,
   },
   scanBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  randomBtn: {
+    width: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  photoActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  photoBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingVertical: 11,
+  },
+  photoBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  photoPreviewBox: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  photoPreview: {
+    width: '100%',
+    height: 150,
+    resizeMode: 'cover',
+  },
+  removePhotoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    backgroundColor: '#FEF2F2',
+  },
+  removePhotoText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  priorityRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  priorityChip: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+  },
+  priorityText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
   },
   recipientList: {
     gap: 8,

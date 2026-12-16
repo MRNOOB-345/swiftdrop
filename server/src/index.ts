@@ -10,6 +10,7 @@ import { messagesRouter } from './routes/messages';
 import { uploadRouter } from './routes/upload';
 import { prisma } from './db';
 import { seedIfEmpty } from './seedData';
+import { USER_PUBLIC_SELECT } from './utils/security';
 
 dotenv.config();
 
@@ -82,7 +83,7 @@ io.on('connection', (socket) => {
           senderRole: data.senderRole,
           text: data.text,
         },
-        include: { sender: true },
+        include: { sender: { select: USER_PUBLIC_SELECT } },
       });
 
       // กระจายข้อความไปยังทุกคนในห้องพัสดุนี้

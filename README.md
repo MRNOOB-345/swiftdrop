@@ -3,68 +3,70 @@
 
 ---
 
+## 🌐 ลิงก์ใช้งานจริงบน Cloud (ออนไลน์ทุกที่)
+* **Web App (เปิดได้ทั้งคอมและมือถือ):** https://swiftdrop-web.onrender.com
+* **Backend API & Socket.io Server:** https://swiftdrop-235j.onrender.com
+* **ฐานข้อมูล Cloud:** Neon PostgreSQL (`damp-dream-12269948`)
+* **Source Code Repository:** https://github.com/MRNOOB-345/swiftdrop
+
+---
+
 ## 📱 โครงสร้างโปรเจกต์ (Project Structure)
 ```text
-C:\Hybrid-app\
-├── server\               # Backend API & Socket.io Real-time Server (Node.js + Prisma + TypeScript)
-│   ├── prisma\           # Database Schema (SQLite พร้อมสลับเป็น PostgreSQL ได้ใน .env)
-│   ├── src\              # Routes, Services, Seed Data
-│   └── uploads\          # ภาพถ่ายพัสดุและไฟล์อัปโหลด
-├── mobile\               # Hybrid Mobile Application (React Native Expo + TypeScript)
-│   ├── src\
-│   │   ├── api\          # Server configuration (config.ts)
-│   │   ├── components\   # SignaturePad, ChatModal, DeliveryModal, ParcelCard, NewParcelModal, ProofModal
-│   │   ├── types\        # TypeScript Interfaces
-│   │   └── utils\        # Cross-platform Alert Helper
-│   └── App.tsx           # หน้าจอหลัก พร้อมระบบสลับสิทธิ์ผู้ใช้ (Staff vs Recipient)
-├── setup.bat             # ⚡ ดับเบิลคลิกครั้งแรกครั้งเดียว เพื่อติดตั้งแพ็กเกจ + สร้างฐานข้อมูล + Seed
-├── start-server.bat      # ⚡ ดับเบิลคลิกเพื่อรัน Backend Server (Port 5000)
-├── start-mobile.bat      # ⚡ ดับเบิลคลิกเพื่อรัน Mobile App (Expo)
+C:\Term4\Hybrid-app\
+├── server\                          # Backend API & Socket.io Server (Node.js + Prisma + TypeScript)
+│   ├── prisma\schema.prisma         # PostgreSQL Schema (User + pinHash, Parcel + priority/rating, Message)
+│   ├── src\utils\security.ts        # SHA-256 PIN Hashing & Public User Sanitization
+│   ├── src\routes\                  # users, parcels (Full CRUD + Analytics + Rating), messages, upload
+│   ├── src\seedData.ts              # Non-destructive Demo Seeder (2 Staff + 2 Recipients + 4 Parcels)
+│   └── src\index.ts                 # Express + Socket.io Real-time Engine
+├── mobile\                          # Hybrid Mobile & Web App (React Native Expo SDK 58 + TypeScript)
+│   ├── app.json                     # Expo Config + Camera/ImagePicker Permissions + EAS Project ID
+│   ├── eas.json                     # EAS Cloud Build Profile (.apk)
+│   ├── src\api\config.ts            # เชื่อมต่อ Render Cloud API
+│   ├── src\utils\                   # alert.ts, camera.ts (JPEG Compress), exportCsv.ts (UTF-8 BOM CSV)
+│   ├── src\components\              # LoginScreen, BarcodeScannerModal, NewParcelModal, DeliveryModal,
+│   │                                # SignaturePad, ChatModal, ProofModal, AnalyticsTab, ProfileTab
+│   └── App.tsx                      # แถบเมนู 3 แท็บ (พัสดุ | สถิติ & รายงาน | โปรไฟล์)
+├── setup.bat                        # ติดตั้งแพ็กเกจทั้งหมด (ทำครั้งแรกครั้งเดียว)
+├── push-github.bat                  # ติดตั้งแพ็กเกจกล้อง (ถ้ายังไม่มี) + Push ขึ้น GitHub & Render
+├── build-apk.bat                    # สั่ง Build ไฟล์ติดตั้ง Android (.apk) บน Expo EAS Cloud
+├── start-server.bat                 # รัน Backend แบบ Local (Port 5000)
+├── start-mobile.bat                 # รัน Mobile App แบบ Local (Expo)
 ├── ใบงาน_ตอนที่1_ร่างคำตอบ.md
+├── ใบงาน_ตอนที่2_ถึง_ตอนที่5_ร่างคำตอบ.md
+├── ใบงาน_ตอนที่6_ถึง_ตอนที่8_ร่างคำตอบ.md
 └── README.md
 ```
 
 ---
 
-## ⚡ วิธีติดตั้งและรันระบบ (How to Setup & Run)
+## 👥 บัญชีทดสอบระบบ (รหัส PIN เริ่มต้น: `1234` ทุกบัญชี)
 
-### ขั้นที่ 1: ติดตั้งครั้งแรก (ทำแค่ครั้งเดียว)
-ดับเบิลคลิกที่ไฟล์ **`C:\Hybrid-app\setup.bat`** แล้วรอจนขึ้นข้อความ `SETUP COMPLETED SUCCESSFULLY!`
-*(สคริปต์จะติดตั้งแพ็กเกจทั้ง Server และ Mobile, สร้างฐานข้อมูล, Seed ข้อมูลตัวอย่าง, และแสดง IPv4 ของเครื่องให้ดู)*
+| บทบาท | ชื่อผู้ใช้ | อีเมล | แผนก/ห้อง |
+|---|---|---|---|
+| **เจ้าหน้าที่ 1 (`STAFF`)** | สมชาย จัดส่งไว | `staff@swiftdrop.internal` | ศูนย์กระจายพัสดุ อาคาร 1 |
+| **เจ้าหน้าที่ 2 (`STAFF`)** | วีระ ส่งด่วน | `staff2@swiftdrop.internal` | ศูนย์กระจายพัสดุ อาคาร 2 |
+| **ลูกค้า 1 (`RECIPIENT`)** | อ.วิภาดา ศรีสุข | `wipada@college.internal` | แผนกการบัญชี (ห้อง 402) |
+| **ลูกค้า 2 (`RECIPIENT`)** | นายเกรียงไกร มั่นคง | `kriengkrai@college.internal` | แผนกช่างยนต์ (โรงฝึกงาน 1) |
 
-### ขั้นที่ 2: รันฝั่งเซิร์ฟเวอร์ (Backend Server)
-ดับเบิลคลิกที่ไฟล์ **`C:\Hybrid-app\start-server.bat`** (หรือพิมพ์คำสั่ง):
-```bash
-cd C:\Hybrid-app\server
-npm run dev
-```
-* เซิร์ฟเวอร์จะทำงานที่ `http://localhost:5000`
-* เปิดดู/แก้ไขข้อมูลในฐานข้อมูลผ่านหน้าเว็บ GUI ได้ด้วยคำสั่ง: `npx prisma studio`
-
-### ขั้นที่ 3: รันฝั่งแอปมือถือ (Mobile App)
-ดับเบิลคลิกที่ไฟล์ **`C:\Hybrid-app\start-mobile.bat`** (หรือพิมพ์คำสั่ง):
-```bash
-cd C:\Hybrid-app\mobile
-npm run start
-```
-* **ทดสอบบนคอมพิวเตอร์ (แนะนำตอนนำเสนอเร็ว):** กดปุ่ม **`w`** ในหน้าต่าง CMD เพื่อเปิดรันบน Web Browser ได้ทันที
-* **ทดสอบบนโทรศัพท์มือถือจริง:** เปิดแอป **Expo Go** บนโทรศัพท์ (iOS / Android) แล้วสแกน QR Code ที่แสดงใน Terminal *(เครื่องคอมและมือถือต้องต่อ Wi-Fi วงเดียวกัน และตรวจสอบ `SERVER_HOST` ใน `mobile\src\api\config.ts` ให้ตรงกับ IPv4 ของเครื่องคอม)*
+*(สามารถสมัครบัญชีใหม่เพิ่ม หรือเปลี่ยนรหัส PIN 4 หลักได้ที่แท็บ **โปรไฟล์**)*
 
 ---
 
-## 🌟 ฟังก์ชันหลักที่พร้อมสาธิตให้อาจารย์ดู (Live Demo Guide)
-1. **ระบบสลับสิทธิ์การใช้งาน (Dual-Role Switcher):**
-   * กดที่ปุ่มสลับมุมมองมุมขวาบนเพื่อสลับระหว่าง **"เจ้าหน้าที่จัดส่ง (สมชาย)"** และ **"ผู้รับพัสดุ (อ.วิภาดา)"**
-2. **หน้า Dashboard สรุปผลเรียลไทม์:**
-   * สรุปตัวเลข 4 ช่อง: พัสดุทั้งหมด, รอนำจ่าย, กำลังนำส่ง, สำเร็จแล้ว
-3. **การรับพัสดุเข้าคลัง (สแกนบาร์โค้ด):**
-   * สิทธิ์ Staff กดปุ่ม **[+ รับพัสดุเข้า]** $\rightarrow$ กดสแกนกล้องจำลอง $\rightarrow$ เลือกปลายทางด่วน $\rightarrow$ บันทึกเข้าสู่ระบบ
-4. **การเริ่มนำส่งพัสดุ:**
-   * Staff กดปุ่ม **[เริ่มนำส่ง]** สถานะจะเปลี่ยนเป็นสีฟ้า (กำลังนำส่ง) ทันที
-5. **ระบบแชทเรียลไทม์ประจำพัสดุ (Socket.io):**
-   * กดปุ่ม **[แชท]** ที่การ์ดพัสดุ $\rightarrow$ มีปุ่มข้อความด่วน (Quick Replies) เช่น *"📌 ถึงหน้าห้องแล้วครับ"* ส่งแล้วเด้งสดทันที
-6. **ระบบลงลายมือชื่อดิจิทัลสด (Digital Signature Pad):**
-   * Staff กดปุ่ม **[เซ็นชื่อส่งมอบ]** $\rightarrow$ วาดลายเซ็นด้วยนิ้ว (บนมือถือ) หรือเมาส์ (บนเว็บ) $\rightarrow$ กดบันทึกลายเซ็น
-   * สถานะจะเปลี่ยนเป็น **"ส่งมอบสำเร็จ (สีเขียว)"** ทันที
-7. **ระบบตรวจสอบหลักฐาน (Proof of Delivery):**
-   * กดปุ่ม **[ดูหลักฐาน]** จะแสดงรูปลายเซ็นสดดิจิทัล พร้อมเวลาส่งมอบที่ตรวจสอบได้
+## 🌟 ฟีเจอร์เด่นครบชุด (Package A + B)
+1. **ระบบ Login ด้วย Email + PIN 4 หลัก & สมัครสมาชิกใหม่:** แยกสิทธิ์เจ้าหน้าที่ (`STAFF`) กับลูกค้า (`RECIPIENT`) ชัดเจน พร้อมปุ่ม Quick Demo Login สำหรับสาธิตไว
+2. **สแกนบาร์โค้ด/QR และถ่ายรูปจริง (Real Hardware):**
+   * เปิดกล้องมือถือ/เว็บสแกนรหัสพัสดุ (`expo-camera` / `BarcodeDetector`) พร้อมปุ่มสุ่มเลขทดสอบ
+   * ถ่ายรูปกล่องพัสดุตอนรับเข้า และถ่ายรูปจุดวางของจริง (`expo-image-picker` / Web File Capture) ย่อขนาดเก็บใน PostgreSQL
+3. **CRUD พัสดุครบวงจร + กองกลาง + ล็อกงาน:** สร้าง แก้ไข ลบพัสดุ (เฉพาะสถานะ `PENDING`), เลือกระดับความด่วน (`ทั่วไป`, `ด่วนมาก`, `แตกหักง่าย`), กดรับงานแล้วล็อกสิทธิ์คนส่ง (`409` / `403` guard)
+4. **ลงลายมือชื่อดิจิทัลสด (Digital Signature Pad):** เซ็นชื่อด้วยนิ้วหรือเมาส์ พร้อมแสดงลายเซ็นเวกเตอร์คมชัดในหน้ารายละเอียด
+5. **แชทเรียลไทม์ประจำพัสดุ (Socket.io):** แชทสด 2 ฝั่งพร้อมปุ่ม Quick Replies
+6. **Tracking Timeline + ให้คะแนน 1–5 ดาว:** ดูประวัติ 3 ขั้นตอนพร้อมเวลา และลูกค้าให้คะแนนดาว+รีวิวหลังได้รับของ
+7. **แถบเมนู 3 แท็บ + Export Excel (CSV):** แยกหน้า `พัสดุ`, `สถิติ & รายงาน` (Leaderboard + Export CSV) และ `โปรไฟล์` (เปลี่ยน PIN + ออกจากระบบ)
+
+---
+
+## 🚀 วิธีอัปเดตขึ้น Cloud และ Build APK รอบใหม่
+1. ดับเบิลคลิก **[push-github.bat](file:///C:/Term4/Hybrid-app/push-github.bat)** (จะลง `expo-camera` + `expo-image-picker` และ Push ขึ้น GitHub อัตโนมัติ $\rightarrow$ Render อัปเดตทั้ง Backend & Web ให้ใน ~2–3 นาที)
+2. ดับเบิลคลิก **[build-apk.bat](file:///C:/Term4/Hybrid-app/build-apk.bat)** เพื่อสร้างไฟล์ `.apk` เวอร์ชันใหม่ลงมือถือ Android ครับ!

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,23 +6,34 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Image,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
   X,
   CheckCircle2,
   Calendar,
-  User,
+  User as UserIcon,
   MapPin,
   PenTool,
   Camera,
+  Clock,
+  Truck,
+  Star,
+  FileText,
 } from 'lucide-react-native';
-import { Parcel } from '../types';
+import { API_URL } from '../api/config';
+import { Parcel, User } from '../types';
+import { showAlert } from '../utils/alert';
 
 interface ProofModalProps {
   visible: boolean;
   parcel: Parcel | null;
+  currentUser: User;
   onClose: () => void;
+  onRated?: () => void;
 }
 
 function computeSignatureViewBox(svgPathData: string): string {
@@ -52,9 +63,50 @@ function computeSignatureViewBox(svgPathData: string): string {
   return `${minX} ${minY} ${width} ${height}`;
 }
 
-export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose }) => {
+function isRealImageUri(uri?: string | null): uri is string {
+  return !!uri && (uri.startsWith('data:image') || uri.startsWith('http'));
+}
+
+function formatPriorityLabel(priority?: string): { label: string; color: string; bg: string } {
+  if (priority === 'URGENT') {
+    return { label: '🔴 ด่วนมาก', color: '#B91C1C', bg: '#FEF2F2' };
+  }
+  if (priority === 'FRAGILE') {
+    return { label: '⚠️ แตกหักง่าย', color: '#B45309', bg: '#FFFBEB' };
+  }
+  return { label: '📦 ทั่วไป', color: '#1D4ED8', bg: '#EFF6FF' };
+}
+
+function formatTimeTh(iso?: string | null): string {
+  if (!iso) return '-';
+  try {
+    return new Date(iso).toLocaleString('th-TH');
+  } catch {
+    return iso;
+  }
+}
+
+export const ProofModal: React.FC<ProofModalProps> = ({
+  visible,
+  parcel,
+  currentUser,
+  onClose,
+  onRated,
+}) => {
+  const [selectedStars, setSelectedStars] = useState(5);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setSelectedStars(5);
+      setFeedbackText('');
+    }
+  }, [visible, parcel?.id]);
+
   if (!parcel) return null;
 
+  const isDelivered = parcel.status === 'DELIVERED';
   const isSignature = parcel.deliveryType === 'SIGNATURE' || !!parcel.signaturePhoto;
   const signatureSvgPaths = parcel.signaturePhoto?.includes('M ')
     ? parcel.signaturePhoto.split(/(?=M )/)
@@ -63,6 +115,41 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
     ? computeSignatureViewBox(parcel.signaturePhoto)
     : '0 0 320 180';
 
+  const priorityInfo = formatPriorityLabel(parcel.priority);
+  const canCustomerRate =
+    isDelivered &&
+    !parcel.rating &&
+    currentUser.role === 'RECIPIENT' &&
+    parcel.recipientId === currentUser.id;
+
+  const handleSubmitRating = async () => {
+    try {
+      setSubmittingRating(true);
+      const res = await fetch(`${API_URL}/parcels/${parcel.id}/rate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientId: currentUser.id,
+          rating: selectedStars,
+          feedback: feedbackText.trim() || null,
+        }),
+      });
+
+      if (res.ok) {
+        showAlert('ขอบคุณครับ!', `บันทึกคะแนน ${selectedStars} ดาวเรียบร้อยแล้ว`);
+        onRated?.();
+        onClose();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showAlert('ไม่สามารถส่งคะแนนได้', err.error || 'เกิดข้อผิดพลาด');
+      }
+    } catch {
+      showAlert('ข้อผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+    } finally {
+      setSubmittingRating(false);
+    }
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
@@ -70,8 +157,15 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
-              <CheckCircle2 size={22} color="#10B981" />
-              <Text style={styles.modalTitle}>หลักฐานการส่งมอบพัสดุ</Text>
+              <CheckCircle2
+                size={22}
+                color={isDelivered ? '#10B981' : '#2563EB'}
+              />
+              <Text style={styles.modalTitle}>
+                {isDelivered
+                  ? 'รายละเอียด & หลักฐานการส่งมอบ'
+                  : 'รายละเอียด & เส้นทางพัสดุ'}
+              </Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
               <X size={20} color="#64748B" />
@@ -80,9 +174,25 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
 
           <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
             {/* Status Banner */}
-            <View style={styles.statusBanner}>
-              <Text style={styles.statusBannerText}>
-                ✓ จัดส่งสำเร็จและมีหลักฐานยืนยัน
+            <View
+              style={[
+                styles.statusBanner,
+                parcel.status === 'PENDING' && styles.bannerPending,
+                parcel.status === 'IN_TRANSIT' && styles.bannerTransit,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBannerText,
+                  parcel.status === 'PENDING' && { color: '#92400E' },
+                  parcel.status === 'IN_TRANSIT' && { color: '#075985' },
+                ]}
+              >
+                {parcel.status === 'DELIVERED'
+                  ? '✓ จัดส่งสำเร็จและมีหลักฐานยืนยัน'
+                  : parcel.status === 'IN_TRANSIT'
+                  ? '🚚 เจ้าหน้าที่กำลังนำส่งพัสดุไปยังปลายทาง'
+                  : '⏳ พัสดุอยู่ในกองกลาง รอเจ้าหน้าที่รับนำส่ง'}
               </Text>
             </View>
 
@@ -93,8 +203,16 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
                 <Text style={styles.detailValueBold}>{parcel.trackingNo}</Text>
               </View>
               <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>ประเภท / ความด่วน:</Text>
+                <View style={[styles.priorityPill, { backgroundColor: priorityInfo.bg }]}>
+                  <Text style={[styles.priorityPillText, { color: priorityInfo.color }]}>
+                    {priorityInfo.label}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.detailRow}>
                 <View style={styles.labelWithIcon}>
-                  <User size={14} color="#64748B" />
+                  <UserIcon size={14} color="#64748B" />
                   <Text style={styles.detailLabel}>ผู้รับ:</Text>
                 </View>
                 <Text style={styles.detailValue}>{parcel.recipientName}</Text>
@@ -108,81 +226,229 @@ export const ProofModal: React.FC<ProofModalProps> = ({ visible, parcel, onClose
               </View>
               {parcel.staff && (
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>ผู้จัดส่ง:</Text>
+                  <View style={styles.labelWithIcon}>
+                    <Truck size={14} color="#64748B" />
+                    <Text style={styles.detailLabel}>ผู้จัดส่ง:</Text>
+                  </View>
                   <Text style={styles.detailValue}>{parcel.staff.name}</Text>
                 </View>
               )}
-              <View style={styles.detailRow}>
-                <View style={styles.labelWithIcon}>
-                  <Calendar size={14} color="#64748B" />
-                  <Text style={styles.detailLabel}>เวลาส่งมอบ:</Text>
+              {parcel.note ? (
+                <View style={styles.noteBox}>
+                  <FileText size={14} color="#475569" />
+                  <Text style={styles.noteText}>หมายเหตุ: {parcel.note}</Text>
                 </View>
-                <Text style={styles.detailValue}>
-                  {parcel.deliveredAt
-                    ? new Date(parcel.deliveredAt).toLocaleString('th-TH')
-                    : 'เมื่อสักครู่'}
-                </Text>
+              ) : null}
+            </View>
+
+            {/* 3-Step Tracking Timeline */}
+            <Text style={styles.sectionTitle}>เส้นทางสถานะ (Tracking Timeline)</Text>
+            <View style={styles.timelineCard}>
+              <View style={styles.timelineStep}>
+                <View style={[styles.stepDot, styles.stepDotActive]} />
+                <View style={styles.stepInfo}>
+                  <Text style={styles.stepTitle}>1. รับพัสดุเข้าคลัง</Text>
+                  <View style={styles.stepTimeRow}>
+                    <Calendar size={11} color="#64748B" />
+                    <Text style={styles.stepTime}>{formatTimeTh(parcel.createdAt)}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.timelineLine} />
+
+              <View style={styles.timelineStep}>
+                <View
+                  style={[
+                    styles.stepDot,
+                    (parcel.pickedUpAt || parcel.status !== 'PENDING') &&
+                      styles.stepDotActive,
+                  ]}
+                />
+                <View style={styles.stepInfo}>
+                  <Text style={styles.stepTitle}>
+                    2. เริ่มนำส่ง {parcel.staff ? `(${parcel.staff.name})` : ''}
+                  </Text>
+                  <View style={styles.stepTimeRow}>
+                    <Clock size={11} color="#64748B" />
+                    <Text style={styles.stepTime}>
+                      {parcel.pickedUpAt ? formatTimeTh(parcel.pickedUpAt) : 'รอดำเนินการ'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.timelineLine} />
+
+              <View style={styles.timelineStep}>
+                <View
+                  style={[
+                    styles.stepDot,
+                    isDelivered && styles.stepDotDelivered,
+                  ]}
+                />
+                <View style={styles.stepInfo}>
+                  <Text style={styles.stepTitle}>3. ส่งมอบสำเร็จ</Text>
+                  <View style={styles.stepTimeRow}>
+                    <CheckCircle2 size={11} color="#64748B" />
+                    <Text style={styles.stepTime}>
+                      {parcel.deliveredAt ? formatTimeTh(parcel.deliveredAt) : 'รอดำเนินการ'}
+                    </Text>
+                  </View>
+                </View>
               </View>
             </View>
 
-            {/* Proof Section */}
-            <Text style={styles.sectionTitle}>
-              {isSignature ? 'ลายมือชื่อดิจิทัลสดของผู้รับ' : 'ภาพถ่ายหลักฐานจุดวางของ'}
-            </Text>
-
-            {isSignature ? (
-              <View style={styles.signatureDisplayCard}>
-                <View style={styles.signatureBadge}>
-                  <PenTool size={14} color="#2563EB" />
-                  <Text style={styles.signatureBadgeText}>
-                    Digital Signature Verified
-                  </Text>
+            {/* Box Intake Photo */}
+            {isRealImageUri(parcel.parcelPhoto) && (
+              <View style={styles.mediaSection}>
+                <Text style={styles.sectionTitle}>ภาพถ่ายหน้ากล่องตอนรับเข้า</Text>
+                <View style={styles.realImageCard}>
+                  <Image
+                    source={{ uri: parcel.parcelPhoto }}
+                    style={styles.realImage}
+                  />
                 </View>
-
-                <View style={styles.svgContainer}>
-                  {signatureSvgPaths.length > 0 ? (
-                    <Svg
-                      width="100%"
-                      height="100%"
-                      viewBox={viewBox}
-                      preserveAspectRatio="xMidYMid meet"
-                    >
-                      {signatureSvgPaths.map((p, idx) => (
-                        <Path
-                          key={idx}
-                          d={p.trim()}
-                          stroke="#0F172A"
-                          strokeWidth={3.5}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          fill="none"
-                        />
-                      ))}
-                    </Svg>
-                  ) : (
-                    <View style={styles.signatureFallback}>
-                      <Text style={styles.signatureFallbackText}>
-                        ✍️ บันทึกลายมือชื่อยืนยันการรับเรียบร้อย
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                <Text style={styles.signeeName}>
-                  ลงชื่อโดย: {parcel.recipientName}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.photoDropCard}>
-                <Camera size={36} color="#64748B" />
-                <Text style={styles.photoDropTitle}>
-                  บันทึกภาพถ่ายจุดวางพัสดุหน้าห้อง
-                </Text>
-                <Text style={styles.photoDropSub}>
-                  หลักฐานอ้างอิง: {parcel.proofPhoto || 'proof-photo.jpg'}
-                </Text>
               </View>
             )}
+
+            {/* Delivery Proof Section */}
+            {isDelivered && (
+              <View style={styles.mediaSection}>
+                <Text style={styles.sectionTitle}>
+                  {isSignature
+                    ? 'ลายมือชื่อดิจิทัลสดของผู้รับ'
+                    : 'ภาพถ่ายหลักฐานจุดวางของ'}
+                </Text>
+
+                {isSignature ? (
+                  <View style={styles.signatureDisplayCard}>
+                    <View style={styles.signatureBadge}>
+                      <PenTool size={14} color="#2563EB" />
+                      <Text style={styles.signatureBadgeText}>
+                        Digital Signature Verified
+                      </Text>
+                    </View>
+
+                    <View style={styles.svgContainer}>
+                      {signatureSvgPaths.length > 0 ? (
+                        <Svg
+                          width="100%"
+                          height="100%"
+                          viewBox={viewBox}
+                          preserveAspectRatio="xMidYMid meet"
+                        >
+                          {signatureSvgPaths.map((p, idx) => (
+                            <Path
+                              key={idx}
+                              d={p.trim()}
+                              stroke="#0F172A"
+                              strokeWidth={3.5}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              fill="none"
+                            />
+                          ))}
+                        </Svg>
+                      ) : (
+                        <View style={styles.signatureFallback}>
+                          <Text style={styles.signatureFallbackText}>
+                            ✍️ บันทึกลายมือชื่อยืนยันการรับเรียบร้อย
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <Text style={styles.signeeName}>
+                      ลงชื่อโดย: {parcel.recipientName}
+                    </Text>
+                  </View>
+                ) : isRealImageUri(parcel.proofPhoto) ? (
+                  <View style={styles.realImageCard}>
+                    <Image
+                      source={{ uri: parcel.proofPhoto }}
+                      style={styles.realImage}
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.photoDropCard}>
+                    <Camera size={36} color="#64748B" />
+                    <Text style={styles.photoDropTitle}>
+                      บันทึกภาพถ่ายจุดวางพัสดุหน้าห้อง
+                    </Text>
+                    <Text style={styles.photoDropSub}>
+                      หลักฐานอ้างอิง: {parcel.proofPhoto || 'proof-photo.jpg'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Rating Display or Form */}
+            {isDelivered && parcel.rating ? (
+              <View style={styles.ratingDisplayCard}>
+                <Text style={styles.ratingCardTitle}>คะแนนความพึงพอใจจากผู้รับ</Text>
+                <View style={styles.starsRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      size={22}
+                      color={star <= (parcel.rating || 0) ? '#F59E0B' : '#CBD5E1'}
+                      fill={star <= (parcel.rating || 0) ? '#F59E0B' : 'none'}
+                    />
+                  ))}
+                  <Text style={styles.ratingScoreText}>{parcel.rating}/5 ดาว</Text>
+                </View>
+                {parcel.feedback ? (
+                  <Text style={styles.feedbackQuote}>"{parcel.feedback}"</Text>
+                ) : null}
+              </View>
+            ) : canCustomerRate ? (
+              <View style={styles.rateFormCard}>
+                <Text style={styles.ratingCardTitle}>ให้คะแนนการบริการจัดส่ง</Text>
+                <Text style={styles.rateSubtitle}>
+                  แตะเลือกดาว 1–5 ดวงเพื่อประเมินความพึงพอใจ
+                </Text>
+                <View style={styles.starsPickerRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity
+                      key={star}
+                      onPress={() => setSelectedStars(star)}
+                      style={styles.starBtn}
+                    >
+                      <Star
+                        size={30}
+                        color={star <= selectedStars ? '#F59E0B' : '#CBD5E1'}
+                        fill={star <= selectedStars ? '#F59E0B' : 'none'}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  style={styles.feedbackInput}
+                  placeholder="เขียนคำชมหรือข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)..."
+                  placeholderTextColor="#94A3B8"
+                  value={feedbackText}
+                  onChangeText={setFeedbackText}
+                />
+                <TouchableOpacity
+                  style={[
+                    styles.submitRatingBtn,
+                    submittingRating && { backgroundColor: '#94A3B8' },
+                  ]}
+                  onPress={handleSubmitRating}
+                  disabled={submittingRating}
+                >
+                  {submittingRating ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitRatingBtnText}>
+                      ส่งคะแนนประเมิน ({selectedStars} ดาว)
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
             <TouchableOpacity style={styles.doneBtn} onPress={onClose}>
               <Text style={styles.doneBtnText}>ปิดหน้าต่าง</Text>
@@ -204,7 +470,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '85%',
+    maxHeight: '90%',
     paddingBottom: 24,
     width: '100%',
     maxWidth: 640,
@@ -224,9 +490,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -248,10 +515,19 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     alignItems: 'center',
   },
+  bannerPending: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  bannerTransit: {
+    backgroundColor: '#F0F9FF',
+    borderColor: '#BAE6FD',
+  },
   statusBannerText: {
     color: '#065F46',
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: 13,
+    textAlign: 'center',
   },
   detailsCard: {
     backgroundColor: '#F8FAFC',
@@ -266,6 +542,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   labelWithIcon: {
     flexDirection: 'row',
@@ -280,17 +557,110 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#1E293B',
     fontWeight: '500',
+    flexShrink: 1,
+    textAlign: 'right',
   },
   detailValueBold: {
     fontSize: 14,
     color: '#2563EB',
     fontWeight: '700',
   },
+  priorityPill: {
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  priorityPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  noteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  noteText: {
+    fontSize: 12,
+    color: '#334155',
+    flex: 1,
+  },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 10,
+  },
+  timelineCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 18,
+  },
+  timelineStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  stepDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#CBD5E1',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  stepDotActive: {
+    backgroundColor: '#2563EB',
+  },
+  stepDotDelivered: {
+    backgroundColor: '#10B981',
+  },
+  timelineLine: {
+    width: 2,
+    height: 16,
+    backgroundColor: '#CBD5E1',
+    marginLeft: 6,
+    marginVertical: 2,
+  },
+  stepInfo: {
+    flex: 1,
+  },
+  stepTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  stepTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  stepTime: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  mediaSection: {
+    marginBottom: 18,
+  },
+  realImageCard: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#0F172A',
+  },
+  realImage: {
+    width: '100%',
+    height: 210,
+    resizeMode: 'cover',
   },
   signatureDisplayCard: {
     backgroundColor: '#FFFFFF',
@@ -357,13 +727,88 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#94A3B8',
   },
+  ratingDisplayCard: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    gap: 8,
+  },
+  ratingCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ratingScoreText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#B45309',
+    marginLeft: 6,
+  },
+  feedbackQuote: {
+    fontSize: 13,
+    color: '#475569',
+    fontStyle: 'italic',
+  },
+  rateFormCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    gap: 10,
+  },
+  rateSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  starsPickerRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 4,
+  },
+  starBtn: {
+    padding: 4,
+  },
+  feedbackInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 44,
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  submitRatingBtn: {
+    backgroundColor: '#F59E0B',
+    height: 46,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  submitRatingBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   doneBtn: {
     backgroundColor: '#0F172A',
     height: 48,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 6,
+    marginBottom: 16,
   },
   doneBtnText: {
     color: '#FFFFFF',

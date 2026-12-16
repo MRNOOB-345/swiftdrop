@@ -15,6 +15,18 @@ echo.
 where npx >nul 2>&1
 if errorlevel 1 goto :no_node
 
+findstr /c:"expo-camera" "%~dp0mobile\package.json" >nul 2>&1
+if errorlevel 1 goto :install_camera_deps
+findstr /c:"expo-image-picker" "%~dp0mobile\package.json" >nul 2>&1
+if errorlevel 1 goto :install_camera_deps
+goto :check_url
+
+:install_camera_deps
+echo [0/2] Installing expo-camera and expo-image-picker for SDK 58...
+call npx expo install expo-camera expo-image-picker
+if errorlevel 1 goto :error
+
+:check_url
 if not "%EXPO_PUBLIC_API_URL%"=="" goto :url_ready
 findstr /c:"CLOUD_SERVER_URL = process.env.EXPO_PUBLIC_API_URL || '';" "%~dp0mobile\src\api\config.ts" >nul 2>&1
 if not errorlevel 1 goto :missing_url

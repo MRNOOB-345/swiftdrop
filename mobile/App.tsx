@@ -21,6 +21,8 @@ import {
   CheckCircle2,
   LogOut,
   ShieldCheck,
+  BarChart3,
+  User as UserIcon,
 } from 'lucide-react-native';
 import { API_URL, SOCKET_URL } from './src/api/config';
 import { Parcel, User, DashboardStats, ParcelStatus } from './src/types';
@@ -30,12 +32,16 @@ import { ChatModal } from './src/components/ChatModal';
 import { DeliveryModal } from './src/components/DeliveryModal';
 import { NewParcelModal } from './src/components/NewParcelModal';
 import { ProofModal } from './src/components/ProofModal';
-import { showAlert } from './src/utils/alert';
+import { AnalyticsTab } from './src/components/AnalyticsTab';
+import { ProfileTab } from './src/components/ProfileTab';
+import { showAlert, showConfirm } from './src/utils/alert';
 
 type StaffScope = 'ALL' | 'MINE';
+type AppTab = 'PARCELS' | 'ANALYTICS' | 'PROFILE';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [activeTab, setActiveTab] = useState<AppTab>('PARCELS');
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     total: 0,
@@ -48,12 +54,14 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | ParcelStatus>('ALL');
   const [staffScope, setStaffScope] = useState<StaffScope>('ALL');
   const [serverOnline, setServerOnline] = useState(false);
+  const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
 
   // Modals state
   const [activeChatParcel, setActiveChatParcel] = useState<Parcel | null>(null);
   const [activeDeliveryParcel, setActiveDeliveryParcel] = useState<Parcel | null>(null);
   const [activeProofParcel, setActiveProofParcel] = useState<Parcel | null>(null);
   const [newParcelModalVisible, setNewParcelModalVisible] = useState(false);
+  const [editingParcel, setEditingParcel] = useState<Parcel | null>(null);
 
   const fetchData = useCallback(async () => {
     if (!currentUser) return;
@@ -84,6 +92,7 @@ export default function App() {
         const parcelsData: Parcel[] = await parcelsRes.json();
         setParcels(parcelsData);
       }
+      setAnalyticsRefreshKey((k) => k + 1);
     } catch (e) {
       console.log('Server offline or network issue:', e);
       setServerOnline(false);
@@ -115,6 +124,8 @@ export default function App() {
     setSearchQuery('');
     setStatusFilter('ALL');
     setStaffScope('ALL');
+    setActiveTab('PARCELS');
+    setEditingParcel(null);
     setCurrentUser(user);
   };
 
@@ -123,8 +134,10 @@ export default function App() {
     setActiveDeliveryParcel(null);
     setActiveProofParcel(null);
     setNewParcelModalVisible(false);
+    setEditingParcel(null);
     setParcels([]);
     setStats({ total: 0, pending: 0, inTransit: 0, delivered: 0 });
+    setActiveTab('PARCELS');
     setCurrentUser(null);
   };
 
@@ -159,6 +172,34 @@ export default function App() {
       console.error(e);
       showAlert('ข้อผิดพลาด', 'ไม่สามารถอัปเดตสถานะพัสดุได้');
     }
+  };
+
+  const handleEditParcel = (parcel: Parcel) => {
+    setEditingParcel(parcel);
+    setNewParcelModalVisible(true);
+  };
+
+  const handleDeleteParcel = (parcel: Parcel) => {
+    showConfirm(
+      'ยืนยันลบพัสดุ',
+      `ต้องการลบพัสดุ ${parcel.trackingNo} (${parcel.recipientName}) ใช่หรือไม่?`,
+      async () => {
+        try {
+          const res = await fetch(`${API_URL}/parcels/${parcel.id}`, {
+            method: 'DELETE',
+          });
+          if (res.ok) {
+            await fetchData();
+            showAlert('สำเร็จ', `ลบพัสดุ ${parcel.trackingNo} เรียบร้อยแล้ว`);
+          } else {
+            const err = await res.json().catch(() => ({}));
+            showAlert('ไม่สามารถลบได้', err.error || 'ลบได้เฉพาะพัสดุที่รอนำจ่ายเท่านั้น');
+          }
+        } catch {
+          showAlert('ข้อผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+        }
+      }
+    );
   };
 
   if (!currentUser) {
@@ -225,181 +266,267 @@ export default function App() {
           </TouchableOpacity>
         </View>
 
-        {/* Role Banner */}
-        {!isStaff ? (
-          <View style={styles.customerBanner}>
-            <ShieldCheck size={16} color="#047857" />
-            <Text style={styles.customerBannerText}>
-              บัญชีลูกค้า: {currentUser.name} • แสดงเฉพาะพัสดุของคุณ
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.staffScopeBar}>
-            <TouchableOpacity
-              style={[
-                styles.scopeTab,
-                staffScope === 'ALL' && styles.scopeTabActive,
-              ]}
-              onPress={() => setStaffScope('ALL')}
-            >
-              <Text
-                style={[
-                  styles.scopeTabText,
-                  staffScope === 'ALL' && styles.scopeTabTextActive,
-                ]}
-              >
-                ทั้งหมด (รวมกองกลาง)
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.scopeTab,
-                staffScope === 'MINE' && styles.scopeTabActive,
-              ]}
-              onPress={() => setStaffScope('MINE')}
-            >
-              <Text
-                style={[
-                  styles.scopeTabText,
-                  staffScope === 'MINE' && styles.scopeTabTextActive,
-                ]}
-              >
-                งานของฉัน ({currentUser.name.split(' ')[0]})
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Dashboard Stats (4 Cards) */}
-        <View style={styles.statsContainer}>
-          <View style={[styles.statCard, { borderLeftColor: themeColor }]}>
-            <Text style={styles.statNumber}>{stats.total}</Text>
-            <Text style={styles.statLabel}>พัสดุทั้งหมด</Text>
-          </View>
-
-          <View style={[styles.statCard, { borderLeftColor: '#F59E0B' }]}>
-            <View style={styles.statIconRow}>
-              <Clock size={12} color="#F59E0B" />
-              <Text style={styles.statNumber}>{stats.pending}</Text>
-            </View>
-            <Text style={styles.statLabel}>รอนำจ่าย</Text>
-          </View>
-
-          <View style={[styles.statCard, { borderLeftColor: '#0284C7' }]}>
-            <View style={styles.statIconRow}>
-              <Truck size={12} color="#0284C7" />
-              <Text style={styles.statNumber}>{stats.inTransit}</Text>
-            </View>
-            <Text style={styles.statLabel}>กำลังนำส่ง</Text>
-          </View>
-
-          <View style={[styles.statCard, { borderLeftColor: '#10B981' }]}>
-            <View style={styles.statIconRow}>
-              <CheckCircle2 size={12} color="#10B981" />
-              <Text style={styles.statNumber}>{stats.delivered}</Text>
-            </View>
-            <Text style={styles.statLabel}>สำเร็จแล้ว</Text>
-          </View>
-        </View>
-
-        {/* Search Bar */}
-        <View style={styles.searchBarContainer}>
-          <View style={styles.searchBar}>
-            <Search size={18} color="#94A3B8" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="ค้นหาเลขพัสดุ, ชื่อผู้รับ, ห้อง..."
-              placeholderTextColor="#94A3B8"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-        </View>
-
-        {/* Filter Tabs */}
-        <View style={styles.filterTabs}>
-          {(['ALL', 'PENDING', 'IN_TRANSIT', 'DELIVERED'] as const).map((s) => {
-            const isActive = statusFilter === s;
-            const labels: Record<string, string> = {
-              ALL: 'ทั้งหมด',
-              PENDING: 'รอนำจ่าย',
-              IN_TRANSIT: 'กำลังนำส่ง',
-              DELIVERED: 'ส่งสำเร็จ',
-            };
-            return (
-              <TouchableOpacity
-                key={s}
-                style={[
-                  styles.filterChip,
-                  isActive && {
-                    backgroundColor: themeColor,
-                    borderColor: themeColor,
-                  },
-                ]}
-                onPress={() => setStatusFilter(s)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    isActive && styles.filterChipTextActive,
-                  ]}
-                >
-                  {labels[s]}
+        {/* Main Content Switcher by Bottom Tab */}
+        {activeTab === 'PARCELS' && (
+          <View style={styles.tabBody}>
+            {/* Role Banner */}
+            {!isStaff ? (
+              <View style={styles.customerBanner}>
+                <ShieldCheck size={16} color="#047857" />
+                <Text style={styles.customerBannerText}>
+                  บัญชีลูกค้า: {currentUser.name} • แสดงเฉพาะพัสดุของคุณ
                 </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+              </View>
+            ) : (
+              <View style={styles.staffScopeBar}>
+                <TouchableOpacity
+                  style={[
+                    styles.scopeTab,
+                    staffScope === 'ALL' && styles.scopeTabActive,
+                  ]}
+                  onPress={() => setStaffScope('ALL')}
+                >
+                  <Text
+                    style={[
+                      styles.scopeTabText,
+                      staffScope === 'ALL' && styles.scopeTabTextActive,
+                    ]}
+                  >
+                    ทั้งหมด (รวมกองกลาง)
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.scopeTab,
+                    staffScope === 'MINE' && styles.scopeTabActive,
+                  ]}
+                  onPress={() => setStaffScope('MINE')}
+                >
+                  <Text
+                    style={[
+                      styles.scopeTabText,
+                      staffScope === 'MINE' && styles.scopeTabTextActive,
+                    ]}
+                  >
+                    งานของฉัน ({currentUser.name.split(' ')[0]})
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
-        {/* Parcels FlatList */}
-        <FlatList
-          data={filteredParcels}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <ParcelCard
-              parcel={item}
-              currentUser={currentUser}
-              onOpenChat={setActiveChatParcel}
-              onOpenDelivery={setActiveDeliveryParcel}
-              onOpenProof={setActiveProofParcel}
-              onStartTransit={handleStartTransit}
-            />
-          )}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Package size={48} color="#CBD5E1" />
-              <Text style={styles.emptyTitle}>ไม่พบรายการพัสดุ</Text>
-              <Text style={styles.emptySubtitle}>
-                {serverOnline
-                  ? isStaff
-                    ? 'ยังไม่มีรายการพัสดุในหมวดหมู่นี้'
-                    : 'ยังไม่มีพัสดุที่จัดส่งถึงคุณในหมวดหมู่นี้'
-                  : 'กำลังเชื่อมต่อ / ปลุกเซิร์ฟเวอร์ Cloud (รอสักครู่แล้วดึงลงเพื่อรีเฟรช)'}
-              </Text>
+            {/* Dashboard Stats (4 Cards) */}
+            <View style={styles.statsContainer}>
+              <View style={[styles.statCard, { borderLeftColor: themeColor }]}>
+                <Text style={styles.statNumber}>{stats.total}</Text>
+                <Text style={styles.statLabel}>พัสดุทั้งหมด</Text>
+              </View>
+
+              <View style={[styles.statCard, { borderLeftColor: '#F59E0B' }]}>
+                <View style={styles.statIconRow}>
+                  <Clock size={12} color="#F59E0B" />
+                  <Text style={styles.statNumber}>{stats.pending}</Text>
+                </View>
+                <Text style={styles.statLabel}>รอนำจ่าย</Text>
+              </View>
+
+              <View style={[styles.statCard, { borderLeftColor: '#0284C7' }]}>
+                <View style={styles.statIconRow}>
+                  <Truck size={12} color="#0284C7" />
+                  <Text style={styles.statNumber}>{stats.inTransit}</Text>
+                </View>
+                <Text style={styles.statLabel}>กำลังนำส่ง</Text>
+              </View>
+
+              <View style={[styles.statCard, { borderLeftColor: '#10B981' }]}>
+                <View style={styles.statIconRow}>
+                  <CheckCircle2 size={12} color="#10B981" />
+                  <Text style={styles.statNumber}>{stats.delivered}</Text>
+                </View>
+                <Text style={styles.statLabel}>สำเร็จแล้ว</Text>
+              </View>
             </View>
-          }
-        />
 
-        {/* Floating Action Button (Only for Staff) */}
-        {isStaff && (
-          <TouchableOpacity
-            style={styles.fab}
-            onPress={() => setNewParcelModalVisible(true)}
-          >
-            <Plus size={24} color="#FFFFFF" />
-            <Text style={styles.fabText}>รับพัสดุเข้า</Text>
-          </TouchableOpacity>
+            {/* Search Bar */}
+            <View style={styles.searchBarContainer}>
+              <View style={styles.searchBar}>
+                <Search size={18} color="#94A3B8" />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="ค้นหาเลขพัสดุ, ชื่อผู้รับ, ห้อง..."
+                  placeholderTextColor="#94A3B8"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                />
+              </View>
+            </View>
+
+            {/* Filter Tabs */}
+            <View style={styles.filterTabs}>
+              {(['ALL', 'PENDING', 'IN_TRANSIT', 'DELIVERED'] as const).map((s) => {
+                const isActive = statusFilter === s;
+                const labels: Record<string, string> = {
+                  ALL: 'ทั้งหมด',
+                  PENDING: 'รอนำจ่าย',
+                  IN_TRANSIT: 'กำลังนำส่ง',
+                  DELIVERED: 'ส่งสำเร็จ',
+                };
+                return (
+                  <TouchableOpacity
+                    key={s}
+                    style={[
+                      styles.filterChip,
+                      isActive && {
+                        backgroundColor: themeColor,
+                        borderColor: themeColor,
+                      },
+                    ]}
+                    onPress={() => setStatusFilter(s)}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        isActive && styles.filterChipTextActive,
+                      ]}
+                    >
+                      {labels[s]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Parcels FlatList */}
+            <FlatList
+              data={filteredParcels}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <ParcelCard
+                  parcel={item}
+                  currentUser={currentUser}
+                  onOpenChat={setActiveChatParcel}
+                  onOpenDelivery={setActiveDeliveryParcel}
+                  onOpenProof={setActiveProofParcel}
+                  onStartTransit={handleStartTransit}
+                  onEdit={handleEditParcel}
+                  onDelete={handleDeleteParcel}
+                />
+              )}
+              contentContainerStyle={styles.listContent}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              }
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <Package size={48} color="#CBD5E1" />
+                  <Text style={styles.emptyTitle}>ไม่พบรายการพัสดุ</Text>
+                  <Text style={styles.emptySubtitle}>
+                    {serverOnline
+                      ? isStaff
+                        ? 'ยังไม่มีรายการพัสดุในหมวดหมู่นี้'
+                        : 'ยังไม่มีพัสดุที่จัดส่งถึงคุณในหมวดหมู่นี้'
+                      : 'กำลังเชื่อมต่อ / ปลุกเซิร์ฟเวอร์ Cloud (รอสักครู่แล้วดึงลงเพื่อรีเฟรช)'}
+                  </Text>
+                </View>
+              }
+            />
+
+            {/* Floating Action Button (Only for Staff on Parcels Tab) */}
+            {isStaff && (
+              <TouchableOpacity
+                style={styles.fab}
+                onPress={() => {
+                  setEditingParcel(null);
+                  setNewParcelModalVisible(true);
+                }}
+              >
+                <Plus size={24} color="#FFFFFF" />
+                <Text style={styles.fabText}>รับพัสดุเข้า</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
+
+        {activeTab === 'ANALYTICS' && (
+          <AnalyticsTab
+            parcels={parcels}
+            refreshTrigger={analyticsRefreshKey}
+          />
+        )}
+
+        {activeTab === 'PROFILE' && (
+          <ProfileTab
+            currentUser={currentUser}
+            stats={stats}
+            onLogout={handleLogout}
+          />
+        )}
+
+        {/* Bottom Navigation Bar (3 Tabs) */}
+        <View style={styles.bottomNav}>
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('PARCELS')}
+          >
+            <Package
+              size={20}
+              color={activeTab === 'PARCELS' ? themeColor : '#94A3B8'}
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === 'PARCELS' && { color: themeColor, fontWeight: '700' },
+              ]}
+            >
+              พัสดุ
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('ANALYTICS')}
+          >
+            <BarChart3
+              size={20}
+              color={activeTab === 'ANALYTICS' ? themeColor : '#94A3B8'}
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === 'ANALYTICS' && { color: themeColor, fontWeight: '700' },
+              ]}
+            >
+              สถิติ & รายงาน
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('PROFILE')}
+          >
+            <UserIcon
+              size={20}
+              color={activeTab === 'PROFILE' ? themeColor : '#94A3B8'}
+            />
+            <Text
+              style={[
+                styles.navLabel,
+                activeTab === 'PROFILE' && { color: themeColor, fontWeight: '700' },
+              ]}
+            >
+              โปรไฟล์
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Modals */}
       <NewParcelModal
         visible={newParcelModalVisible}
-        onClose={() => setNewParcelModalVisible(false)}
+        editingParcel={editingParcel}
+        onClose={() => {
+          setNewParcelModalVisible(false);
+          setEditingParcel(null);
+        }}
         onSuccess={() => fetchData()}
       />
 
@@ -421,7 +548,9 @@ export default function App() {
       <ProofModal
         visible={!!activeProofParcel}
         parcel={activeProofParcel}
+        currentUser={currentUser}
         onClose={() => setActiveProofParcel(null)}
+        onRated={() => fetchData()}
       />
     </SafeAreaView>
   );
@@ -439,6 +568,10 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
     backgroundColor: '#F8FAFC',
+    position: 'relative',
+  },
+  tabBody: {
+    flex: 1,
     position: 'relative',
   },
   header: {
@@ -665,14 +798,14 @@ const styles = StyleSheet.create({
   },
   fab: {
     position: 'absolute',
-    bottom: 24,
-    right: 20,
+    bottom: 18,
+    right: 18,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#2563EB',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
     borderRadius: 28,
     shadowColor: '#1D4ED8',
     shadowOffset: { width: 0, height: 4 },
@@ -682,7 +815,27 @@ const styles = StyleSheet.create({
   },
   fabText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
+  },
+  bottomNav: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  navItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 4,
+  },
+  navLabel: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
   },
 });

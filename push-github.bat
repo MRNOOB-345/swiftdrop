@@ -6,12 +6,14 @@ echo   SwiftDrop - Push Project to GitHub
 echo ======================================================
 echo.
 
+if exist "%~dp0nodejs\npm.cmd" set "PATH=%~dp0nodejs;%PATH%"
+if exist "C:\Program Files\nodejs\npm.cmd" set "PATH=C:\Program Files\nodejs;%PATH%"
 if exist "C:\Program Files\Git\cmd\git.exe" set "PATH=C:\Program Files\Git\cmd;%PATH%"
 if exist "C:\Program Files (x86)\Git\cmd\git.exe" set "PATH=C:\Program Files (x86)\Git\cmd;%PATH%"
 if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
 
 where git >nul 2>&1
-if not errorlevel 1 goto :check_repo
+if not errorlevel 1 goto :check_camera_deps
 
 echo [0/4] Git not found. Installing Git for Windows to C:\Program Files\Git via winget...
 winget install -e --id Git.Git --location "C:\Program Files\Git" --accept-source-agreements --accept-package-agreements
@@ -19,6 +21,22 @@ if exist "C:\Program Files\Git\cmd\git.exe" set "PATH=C:\Program Files\Git\cmd;%
 if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
 where git >nul 2>&1
 if errorlevel 1 goto :no_git
+
+:check_camera_deps
+findstr /c:"expo-camera" "%~dp0mobile\package.json" >nul 2>&1
+if errorlevel 1 goto :install_camera_deps
+findstr /c:"expo-image-picker" "%~dp0mobile\package.json" >nul 2>&1
+if errorlevel 1 goto :install_camera_deps
+goto :check_repo
+
+:install_camera_deps
+where npx >nul 2>&1
+if errorlevel 1 goto :no_node
+echo [0.5/4] Installing expo-camera and expo-image-picker into mobile...
+cd /d "%~dp0mobile"
+call npx expo install expo-camera expo-image-picker
+if errorlevel 1 goto :error
+cd /d "%~dp0"
 
 :check_repo
 if not exist ".git" goto :init_git
@@ -57,7 +75,7 @@ echo.
 echo [3/4] Committing changes...
 git diff --cached --quiet
 if not errorlevel 1 goto :nothing_to_commit
-git commit -m "Configure SwiftDrop for Neon PostgreSQL, Render, and Expo EAS"
+git commit -m "Upgrade SwiftDrop: real camera, full CRUD, PIN security, ratings, and analytics"
 if errorlevel 1 goto :error
 goto :push_remote
 
@@ -81,7 +99,11 @@ exit /b 0
 echo.
 echo [ERROR] Git is not installed or not in PATH.
 echo         Please install Git manually from https://git-scm.com/downloads/win
-echo         (or close and reopen push-github.bat if winget just finished installing).
+goto :error
+
+:no_node
+echo.
+echo [ERROR] Node.js / npx not found. Please run setup.bat first so expo-camera can be installed.
 goto :error
 
 :error
