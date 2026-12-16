@@ -19,26 +19,33 @@ findstr /c:"expo-camera" "%~dp0mobile\package.json" >nul 2>&1
 if errorlevel 1 goto :install_camera_deps
 findstr /c:"expo-image-picker" "%~dp0mobile\package.json" >nul 2>&1
 if errorlevel 1 goto :install_camera_deps
+findstr /c:"react-native-safe-area-context" "%~dp0mobile\package.json" >nul 2>&1
+if errorlevel 1 goto :install_camera_deps
 if not exist "%~dp0mobile\node_modules\expo-camera\package.json" goto :repair_camera_deps
 if not exist "%~dp0mobile\node_modules\expo-image-picker\package.json" goto :repair_camera_deps
+if not exist "%~dp0mobile\node_modules\react-native-safe-area-context\package.json" goto :repair_camera_deps
 goto :check_url
 
 :install_camera_deps
-echo [0/2] Cleaning stale folders and installing expo-camera and expo-image-picker...
+echo [0/2] Cleaning stale folders and installing camera and safe-area packages...
 if exist "%~dp0mobile\node_modules\expo-camera" rmdir /s /q "%~dp0mobile\node_modules\expo-camera"
 if exist "%~dp0mobile\node_modules\expo-image-picker" rmdir /s /q "%~dp0mobile\node_modules\expo-image-picker"
+if exist "%~dp0mobile\node_modules\react-native-safe-area-context" rmdir /s /q "%~dp0mobile\node_modules\react-native-safe-area-context"
 for /d %%D in ("%~dp0mobile\node_modules\.expo-camera-*") do rmdir /s /q "%%~D"
 for /d %%D in ("%~dp0mobile\node_modules\.expo-image-picker-*") do rmdir /s /q "%%~D"
-call npx expo install expo-camera expo-image-picker
+for /d %%D in ("%~dp0mobile\node_modules\.react-native-safe-area-context-*") do rmdir /s /q "%%~D"
+call npx expo install expo-camera expo-image-picker react-native-safe-area-context
 if errorlevel 1 goto :error
 goto :check_url
 
 :repair_camera_deps
-echo [0/2] Repairing expo-camera and expo-image-picker in node_modules...
+echo [0/2] Repairing camera and safe-area packages in node_modules...
 if exist "%~dp0mobile\node_modules\expo-camera" rmdir /s /q "%~dp0mobile\node_modules\expo-camera"
 if exist "%~dp0mobile\node_modules\expo-image-picker" rmdir /s /q "%~dp0mobile\node_modules\expo-image-picker"
+if exist "%~dp0mobile\node_modules\react-native-safe-area-context" rmdir /s /q "%~dp0mobile\node_modules\react-native-safe-area-context"
 for /d %%D in ("%~dp0mobile\node_modules\.expo-camera-*") do rmdir /s /q "%%~D"
 for /d %%D in ("%~dp0mobile\node_modules\.expo-image-picker-*") do rmdir /s /q "%%~D"
+for /d %%D in ("%~dp0mobile\node_modules\.react-native-safe-area-context-*") do rmdir /s /q "%%~D"
 call npm install --no-audit --no-fund
 if errorlevel 1 goto :error
 

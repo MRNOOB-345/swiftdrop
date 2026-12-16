@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
   Platform,
   Modal,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Package,
   Mail,
@@ -77,6 +77,7 @@ const DEMO_EMAIL_SET = new Set(
 );
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [pin, setPin] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -240,10 +241,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   const recipientUsers = visibleDemoUsers.filter((u) => u.role === 'RECIPIENT');
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View
+      style={[
+        styles.safeArea,
+        {
+          paddingTop:
+            Platform.OS === 'android'
+              ? Math.max(insets.top, StatusBar.currentHeight || 28)
+              : insets.top,
+        },
+      ]}
+    >
       <StatusBar barStyle="dark-content" />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: 24 + insets.bottom },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
@@ -393,7 +407,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       {/* Registration Modal */}
       <Modal visible={registerVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
                 <UserPlus size={20} color="#2563EB" />
@@ -535,7 +549,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -543,7 +557,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#F1F5F9',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 0,
   },
   scrollContent: {
     flexGrow: 1,

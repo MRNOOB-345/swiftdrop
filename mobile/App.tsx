@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
@@ -11,6 +10,11 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { io } from 'socket.io-client';
 import {
   Package,
@@ -39,7 +43,8 @@ import { showAlert, showConfirm } from './src/utils/alert';
 type StaffScope = 'ALL' | 'MINE';
 type AppTab = 'PARCELS' | 'ANALYTICS' | 'PROFILE';
 
-export default function App() {
+function AppContent() {
+  const insets = useSafeAreaInsets();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>('PARCELS');
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -221,7 +226,17 @@ export default function App() {
   });
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View
+      style={[
+        styles.safeArea,
+        {
+          paddingTop:
+            Platform.OS === 'android'
+              ? Math.max(insets.top, StatusBar.currentHeight || 28)
+              : insets.top,
+        },
+      ]}
+    >
       <StatusBar barStyle="dark-content" />
 
       <View style={styles.appFrame}>
@@ -462,7 +477,7 @@ export default function App() {
         )}
 
         {/* Bottom Navigation Bar (3 Tabs) */}
-        <View style={styles.bottomNav}>
+        <View style={[styles.bottomNav, { paddingBottom: 8 + insets.bottom }]}>
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => setActiveTab('PARCELS')}
@@ -552,7 +567,15 @@ export default function App() {
         onClose={() => setActiveProofParcel(null)}
         onRated={() => fetchData()}
       />
-    </SafeAreaView>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <AppContent />
+    </SafeAreaProvider>
   );
 }
 
@@ -560,7 +583,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Platform.OS === 'web' ? '#E2E8F0' : '#FFFFFF',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 0,
   },
   appFrame: {
     flex: 1,
@@ -823,7 +845,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     paddingHorizontal: 12,
   },
   navItem: {

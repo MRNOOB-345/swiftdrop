@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X, QrCode, Sparkles, Camera } from 'lucide-react-native';
 
 interface BarcodeScannerModalProps {
@@ -26,6 +27,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onClose,
   onScanned,
 }) => {
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const scannedRef = useRef(false);
   const [webStatus, setWebStatus] = useState<'loading' | 'active' | 'unsupported' | 'error'>('loading');
@@ -155,7 +157,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          { paddingTop: 16 + insets.top, paddingBottom: 16 + insets.bottom },
+        ]}
+      >
         <View style={styles.content}>
           {/* Header */}
           <View style={styles.header}>

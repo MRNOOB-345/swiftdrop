@@ -24,6 +24,7 @@ import {
   Sparkles,
   FileText,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../api/config';
 import { Parcel, ParcelPriority, User } from '../types';
 import { showAlert } from '../utils/alert';
@@ -94,6 +95,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const insets = useSafeAreaInsets();
   const isEditing = !!editingParcel;
 
   const [trackingNo, setTrackingNo] = useState('');
@@ -227,7 +229,7 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+        <View style={[styles.modalContent, { paddingBottom: 20 + insets.bottom }]}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
@@ -245,7 +247,11 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.modalBody}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
             {/* Tracking Field + Real Camera Scanner + Quick Random */}
             <Text style={styles.label}>เลขพัสดุ / Tracking Number *</Text>
             <View style={styles.trackingInputRow}>

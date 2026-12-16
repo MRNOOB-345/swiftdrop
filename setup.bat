@@ -41,7 +41,7 @@ echo [4/5] Installing Mobile App dependencies...
 cd /d "%~dp0mobile"
 call npm install
 if errorlevel 1 goto :error
-call npx expo install react-dom react-native-web @expo/metro-runtime react-native-svg expo-camera expo-image-picker
+call npx expo install react-dom react-native-web @expo/metro-runtime react-native-svg expo-camera expo-image-picker react-native-safe-area-context
 if errorlevel 1 goto :error
 
 echo.

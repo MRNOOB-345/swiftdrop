@@ -24,6 +24,7 @@ import {
   Star,
   FileText,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../api/config';
 import { Parcel, User } from '../types';
 import { showAlert } from '../utils/alert';
@@ -93,6 +94,7 @@ export const ProofModal: React.FC<ProofModalProps> = ({
   onClose,
   onRated,
 }) => {
+  const insets = useSafeAreaInsets();
   const [selectedStars, setSelectedStars] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -153,7 +155,7 @@ export const ProofModal: React.FC<ProofModalProps> = ({
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+        <View style={[styles.modalContent, { paddingBottom: 20 + insets.bottom }]}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
@@ -172,7 +174,11 @@ export const ProofModal: React.FC<ProofModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.modalBody}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
             {/* Status Banner */}
             <View
               style={[

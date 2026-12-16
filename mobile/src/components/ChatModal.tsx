@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { io, Socket } from 'socket.io-client';
 import { X, Send, MessageSquare, Zap } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SOCKET_URL, API_URL } from '../api/config';
 import { Parcel, User, Message } from '../types';
 
@@ -37,6 +38,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   currentUser,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -229,7 +231,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
           )}
 
           {/* Input Footer */}
-          <View style={styles.inputContainer}>
+          <View style={[styles.inputContainer, { paddingBottom: 12 + insets.bottom }]}>
             <TextInput
               style={styles.input}
               placeholder="พิมพ์ข้อความที่นี่..."

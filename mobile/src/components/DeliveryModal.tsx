@@ -17,6 +17,7 @@ import {
   PackageCheck,
   Image as ImageIcon,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SignaturePad } from './SignaturePad';
 import { API_URL } from '../api/config';
 import { Parcel, DeliveryType, User } from '../types';
@@ -38,6 +39,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const insets = useSafeAreaInsets();
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('SIGNATURE');
   const [loading, setLoading] = useState(false);
   const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(null);
@@ -127,7 +129,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+        <View style={[styles.modalContent, { paddingBottom: 20 + insets.bottom }]}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.headerInfo}>
@@ -144,7 +146,11 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.modalBody}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
             {/* Mode Selector Tabs */}
             <View style={styles.typeSelector}>
               <TouchableOpacity
