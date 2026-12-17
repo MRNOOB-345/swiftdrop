@@ -90,7 +90,8 @@ goto :stage_files
 git remote add origin https://github.com/MRNOOB-345/swiftdrop.git
 
 :stage_files
-echo [2/4] Staging files with .gitignore rules...
+echo [2/4] Syncing tracked files with .gitignore rules (local files stay safe)...
+git rm -r --cached . >nul 2>&1
 git add .
 if errorlevel 1 goto :error
 
@@ -102,7 +103,7 @@ echo.
 echo [3/4] Committing changes...
 git diff --cached --quiet
 if not errorlevel 1 goto :nothing_to_commit
-git commit -m "Fix Android edge-to-edge bottom navigation bar overlap with safe-area-context"
+git commit -m "Update SwiftDrop app and clean ignored local documents"
 if errorlevel 1 goto :error
 goto :push_remote
 
