@@ -23,11 +23,13 @@ import {
   Truck,
   Star,
   FileText,
+  Eye,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_URL } from '../api/config';
 import { Parcel, User } from '../types';
 import { showAlert } from '../utils/alert';
+import { ImageViewerModal } from './ImageViewerModal';
 
 interface ProofModalProps {
   visible: boolean;
@@ -97,8 +99,13 @@ export const ProofModal: React.FC<ProofModalProps> = ({
   const [selectedStars, setSelectedStars] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
   const [submittingRating, setSubmittingRating] = useState(false);
+  const [viewerImage, setViewerImage] = useState<{
+    uri: string;
+    title: string;
+  } | null>(null);
 
   useEffect(() => {
+    setViewerImage(null);
     if (visible) {
       setSelectedStars(5);
       setFeedbackText('');
@@ -158,7 +165,7 @@ export const ProofModal: React.FC<ProofModalProps> = ({
       transparent
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={() => (viewerImage ? setViewerImage(null) : onClose())}
     >
       <View style={styles.modalOverlay}>
         <SafeAreaView edges={['bottom']} style={styles.modalContent}>
@@ -315,12 +322,25 @@ export const ProofModal: React.FC<ProofModalProps> = ({
             {isRealImageUri(parcel.parcelPhoto) && (
               <View style={styles.mediaSection}>
                 <Text style={styles.sectionTitle}>ภาพถ่ายหน้ากล่องตอนรับเข้า</Text>
-                <View style={styles.realImageCard}>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  style={styles.realImageCard}
+                  onPress={() =>
+                    setViewerImage({
+                      uri: parcel.parcelPhoto!,
+                      title: `ภาพถ่ายหน้ากล่อง • ${parcel.trackingNo}`,
+                    })
+                  }
+                >
                   <Image
                     source={{ uri: parcel.parcelPhoto }}
                     style={styles.realImage}
                   />
-                </View>
+                  <View style={styles.zoomHintBadge}>
+                    <Eye size={13} color="#FFFFFF" />
+                    <Text style={styles.zoomHintText}>แตะดูรูปเต็ม</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -376,12 +396,25 @@ export const ProofModal: React.FC<ProofModalProps> = ({
                     </Text>
                   </View>
                 ) : isRealImageUri(parcel.proofPhoto) ? (
-                  <View style={styles.realImageCard}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.realImageCard}
+                    onPress={() =>
+                      setViewerImage({
+                        uri: parcel.proofPhoto!,
+                        title: `หลักฐานจุดวางของ • ${parcel.trackingNo}`,
+                      })
+                    }
+                  >
                     <Image
                       source={{ uri: parcel.proofPhoto }}
                       style={styles.realImage}
                     />
-                  </View>
+                    <View style={styles.zoomHintBadge}>
+                      <Eye size={13} color="#FFFFFF" />
+                      <Text style={styles.zoomHintText}>แตะดูรูปเต็ม</Text>
+                    </View>
+                  </TouchableOpacity>
                 ) : (
                   <View style={styles.photoDropCard}>
                     <Camera size={36} color="#64748B" />
@@ -468,6 +501,14 @@ export const ProofModal: React.FC<ProofModalProps> = ({
           </ScrollView>
         </SafeAreaView>
       </View>
+
+      <ImageViewerModal
+        visible={!!viewerImage}
+        imageUri={viewerImage?.uri || null}
+        title={viewerImage?.title}
+        onClose={() => setViewerImage(null)}
+        useModal={false}
+      />
     </Modal>
   );
 };
@@ -668,6 +709,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   realImageCard: {
+    position: 'relative',
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
@@ -678,6 +720,23 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 210,
     resizeMode: 'cover',
+  },
+  zoomHintBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  zoomHintText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
   signatureDisplayCard: {
     backgroundColor: '#FFFFFF',

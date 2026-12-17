@@ -23,6 +23,7 @@ import {
   Trash2,
   Sparkles,
   FileText,
+  Eye,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_URL } from '../api/config';
@@ -30,6 +31,7 @@ import { Parcel, ParcelPriority, User } from '../types';
 import { showAlert } from '../utils/alert';
 import { capturePhotoAsDataUrl } from '../utils/camera';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { ImageViewerModal } from './ImageViewerModal';
 
 interface NewParcelModalProps {
   visible: boolean;
@@ -106,9 +108,14 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
   const [parcelPhoto, setParcelPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
+  const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setPhotoViewerVisible(false);
+      return;
+    }
+    setPhotoViewerVisible(false);
 
     if (editingParcel) {
       setTrackingNo(editingParcel.trackingNo);
@@ -232,7 +239,9 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
       transparent
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={() =>
+        photoViewerVisible ? setPhotoViewerVisible(false) : onClose()
+      }
     >
       <View style={styles.modalOverlay}>
         <SafeAreaView edges={['bottom']} style={styles.modalContent}>
@@ -287,7 +296,17 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
             <Text style={styles.label}>ภาพถ่ายหน้ากล่องพัสดุ (ไม่บังคับ)</Text>
             {parcelPhoto ? (
               <View style={styles.photoPreviewBox}>
-                <Image source={{ uri: parcelPhoto }} style={styles.photoPreview} />
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  style={styles.photoPreviewTap}
+                  onPress={() => setPhotoViewerVisible(true)}
+                >
+                  <Image source={{ uri: parcelPhoto }} style={styles.photoPreview} />
+                  <View style={styles.zoomHintBadge}>
+                    <Eye size={13} color="#FFFFFF" />
+                    <Text style={styles.zoomHintText}>แตะดูรูปเต็ม</Text>
+                  </View>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.removePhotoBtn}
                   onPress={() => setParcelPhoto(null)}
@@ -437,6 +456,14 @@ export const NewParcelModal: React.FC<NewParcelModalProps> = ({
           showAlert('สแกนสำเร็จ', `อ่านรหัสพัสดุ: ${code}`);
         }}
       />
+
+      <ImageViewerModal
+        visible={photoViewerVisible && !!parcelPhoto}
+        imageUri={parcelPhoto}
+        title="ภาพถ่ายหน้ากล่องพัสดุ"
+        onClose={() => setPhotoViewerVisible(false)}
+        useModal={false}
+      />
     </Modal>
   );
 };
@@ -562,10 +589,30 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     backgroundColor: '#F8FAFC',
   },
+  photoPreviewTap: {
+    position: 'relative',
+  },
   photoPreview: {
     width: '100%',
     height: 150,
     resizeMode: 'cover',
+  },
+  zoomHintBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  zoomHintText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
   removePhotoBtn: {
     flexDirection: 'row',

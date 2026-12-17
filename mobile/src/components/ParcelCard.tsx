@@ -26,6 +26,7 @@ interface ParcelCardProps {
   onStartTransit: (parcel: Parcel) => void;
   onEdit?: (parcel: Parcel) => void;
   onDelete?: (parcel: Parcel) => void;
+  onPreviewImage?: (uri: string, title: string) => void;
 }
 
 function isRealImageUri(uri?: string | null): uri is string {
@@ -41,6 +42,7 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
   onStartTransit,
   onEdit,
   onDelete,
+  onPreviewImage,
 }) => {
   const getStatusBadge = () => {
     switch (parcel.status) {
@@ -116,10 +118,20 @@ export const ParcelCard: React.FC<ParcelCardProps> = ({
       {/* Body: Optional Thumbnail + Recipient, Room, Note, Courier */}
       <View style={styles.bodyWrapper}>
         {hasPhoto && (
-          <Image
-            source={{ uri: parcel.parcelPhoto! }}
-            style={styles.parcelThumb}
-          />
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() =>
+              onPreviewImage?.(
+                parcel.parcelPhoto!,
+                `ภาพถ่ายหน้ากล่อง • ${parcel.trackingNo}`
+              )
+            }
+          >
+            <Image
+              source={{ uri: parcel.parcelPhoto! }}
+              style={styles.parcelThumb}
+            />
+          </TouchableOpacity>
         )}
 
         <View style={styles.cardBody}>

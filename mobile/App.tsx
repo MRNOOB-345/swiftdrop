@@ -36,6 +36,7 @@ import { ChatModal } from './src/components/ChatModal';
 import { DeliveryModal } from './src/components/DeliveryModal';
 import { NewParcelModal } from './src/components/NewParcelModal';
 import { ProofModal } from './src/components/ProofModal';
+import { ImageViewerModal } from './src/components/ImageViewerModal';
 import { AnalyticsTab } from './src/components/AnalyticsTab';
 import { ProfileTab } from './src/components/ProfileTab';
 import { showAlert, showConfirm } from './src/utils/alert';
@@ -67,6 +68,10 @@ function AppContent() {
   const [activeProofParcel, setActiveProofParcel] = useState<Parcel | null>(null);
   const [newParcelModalVisible, setNewParcelModalVisible] = useState(false);
   const [editingParcel, setEditingParcel] = useState<Parcel | null>(null);
+  const [previewImage, setPreviewImage] = useState<{
+    uri: string;
+    title: string;
+  } | null>(null);
 
   const fetchData = useCallback(async () => {
     if (!currentUser) return;
@@ -140,6 +145,7 @@ function AppContent() {
     setActiveProofParcel(null);
     setNewParcelModalVisible(false);
     setEditingParcel(null);
+    setPreviewImage(null);
     setParcels([]);
     setStats({ total: 0, pending: 0, inTransit: 0, delivered: 0 });
     setActiveTab('PARCELS');
@@ -424,6 +430,7 @@ function AppContent() {
                   onStartTransit={handleStartTransit}
                   onEdit={handleEditParcel}
                   onDelete={handleDeleteParcel}
+                  onPreviewImage={(uri, title) => setPreviewImage({ uri, title })}
                 />
               )}
               contentContainerStyle={styles.listContent}
@@ -566,6 +573,13 @@ function AppContent() {
         currentUser={currentUser}
         onClose={() => setActiveProofParcel(null)}
         onRated={() => fetchData()}
+      />
+
+      <ImageViewerModal
+        visible={!!previewImage}
+        imageUri={previewImage?.uri || null}
+        title={previewImage?.title}
+        onClose={() => setPreviewImage(null)}
       />
     </View>
   );

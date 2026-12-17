@@ -16,6 +16,7 @@ import {
   Camera,
   PackageCheck,
   Image as ImageIcon,
+  Eye,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SignaturePad } from './SignaturePad';
@@ -23,6 +24,7 @@ import { API_URL } from '../api/config';
 import { Parcel, DeliveryType, User } from '../types';
 import { showAlert } from '../utils/alert';
 import { capturePhotoAsDataUrl } from '../utils/camera';
+import { ImageViewerModal } from './ImageViewerModal';
 
 interface DeliveryModalProps {
   visible: boolean;
@@ -42,8 +44,10 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('SIGNATURE');
   const [loading, setLoading] = useState(false);
   const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(null);
+  const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
 
   useEffect(() => {
+    setPhotoViewerVisible(false);
     if (visible) {
       setDeliveryType('SIGNATURE');
       setProofPhotoDataUrl(null);
@@ -132,7 +136,9 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
       transparent
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={() =>
+        photoViewerVisible ? setPhotoViewerVisible(false) : onClose()
+      }
     >
       <View style={styles.modalOverlay}>
         <SafeAreaView edges={['bottom']} style={styles.modalContent}>
@@ -214,12 +220,20 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
             ) : (
               <View style={styles.photoDropContainer}>
                 {proofPhotoDataUrl ? (
-                  <View style={styles.previewWrapper}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.previewWrapper}
+                    onPress={() => setPhotoViewerVisible(true)}
+                  >
                     <Image
                       source={{ uri: proofPhotoDataUrl }}
                       style={styles.previewImage}
                     />
-                  </View>
+                    <View style={styles.zoomHintBadge}>
+                      <Eye size={13} color="#FFFFFF" />
+                      <Text style={styles.zoomHintText}>แตะดูรูปเต็ม</Text>
+                    </View>
+                  </TouchableOpacity>
                 ) : (
                   <View style={styles.photoPlaceholder}>
                     <Camera size={48} color="#94A3B8" />
@@ -268,6 +282,14 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
           </ScrollView>
         </SafeAreaView>
       </View>
+
+      <ImageViewerModal
+        visible={photoViewerVisible && !!proofPhotoDataUrl}
+        imageUri={proofPhotoDataUrl}
+        title={`ภาพถ่ายจุดวางพัสดุ • ${parcel.trackingNo}`}
+        onClose={() => setPhotoViewerVisible(false)}
+        useModal={false}
+      />
     </Modal>
   );
 };
@@ -393,6 +415,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   previewWrapper: {
+    position: 'relative',
     width: '100%',
     height: 220,
     borderRadius: 16,
@@ -405,6 +428,23 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     resizeMode: 'cover',
+  },
+  zoomHintBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  zoomHintText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
   photoGuideTitle: {
     fontSize: 15,
