@@ -17,7 +17,7 @@ import {
   PackageCheck,
   Image as ImageIcon,
 } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { SignaturePad } from './SignaturePad';
 import { API_URL } from '../api/config';
 import { Parcel, DeliveryType, User } from '../types';
@@ -39,7 +39,6 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const insets = useSafeAreaInsets();
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('SIGNATURE');
   const [loading, setLoading] = useState(false);
   const [proofPhotoDataUrl, setProofPhotoDataUrl] = useState<string | null>(null);
@@ -127,9 +126,16 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { paddingBottom: 20 + insets.bottom }]}>
+        <SafeAreaView edges={['bottom']} style={styles.modalContent}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.headerInfo}>
@@ -148,7 +154,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
 
           <ScrollView
             style={styles.modalBody}
-            contentContainerStyle={{ paddingBottom: 12 }}
+            contentContainerStyle={styles.modalBodyContent}
             showsVerticalScrollIndicator={false}
           >
             {/* Mode Selector Tabs */}
@@ -260,7 +266,7 @@ export const DeliveryModal: React.FC<DeliveryModalProps> = ({
               </View>
             )}
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </View>
     </Modal>
   );
@@ -277,10 +283,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',
-    paddingBottom: 24,
+    paddingBottom: 16,
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -316,7 +323,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   modalBody: {
+    flexShrink: 1,
+  },
+  modalBodyContent: {
     padding: 16,
+    paddingBottom: 24,
   },
   typeSelector: {
     flexDirection: 'row',

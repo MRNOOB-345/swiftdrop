@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { io, Socket } from 'socket.io-client';
 import { X, Send, MessageSquare, Zap } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { SOCKET_URL, API_URL } from '../api/config';
 import { Parcel, User, Message } from '../types';
 
@@ -38,7 +38,6 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   currentUser,
   onClose,
 }) => {
-  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -125,12 +124,19 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   if (!parcel) return null;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.modalContent}>
+        <SafeAreaView edges={['bottom']} style={styles.modalContent}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.headerInfo}>
@@ -231,7 +237,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
           )}
 
           {/* Input Footer */}
-          <View style={[styles.inputContainer, { paddingBottom: 12 + insets.bottom }]}>
+          <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
               placeholder="พิมพ์ข้อความที่นี่..."
@@ -252,7 +258,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
               <Send size={18} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -272,6 +278,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',

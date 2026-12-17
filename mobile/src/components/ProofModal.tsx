@@ -24,7 +24,7 @@ import {
   Star,
   FileText,
 } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_URL } from '../api/config';
 import { Parcel, User } from '../types';
 import { showAlert } from '../utils/alert';
@@ -94,7 +94,6 @@ export const ProofModal: React.FC<ProofModalProps> = ({
   onClose,
   onRated,
 }) => {
-  const insets = useSafeAreaInsets();
   const [selectedStars, setSelectedStars] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -153,9 +152,16 @@ export const ProofModal: React.FC<ProofModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { paddingBottom: 20 + insets.bottom }]}>
+        <SafeAreaView edges={['bottom']} style={styles.modalContent}>
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.titleRow}>
@@ -176,7 +182,7 @@ export const ProofModal: React.FC<ProofModalProps> = ({
 
           <ScrollView
             style={styles.modalBody}
-            contentContainerStyle={{ paddingBottom: 12 }}
+            contentContainerStyle={styles.modalBodyContent}
             showsVerticalScrollIndicator={false}
           >
             {/* Status Banner */}
@@ -460,7 +466,7 @@ export const ProofModal: React.FC<ProofModalProps> = ({
               <Text style={styles.doneBtnText}>ปิดหน้าต่าง</Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </View>
     </Modal>
   );
@@ -477,10 +483,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',
-    paddingBottom: 24,
+    paddingBottom: 16,
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -509,7 +516,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   modalBody: {
+    flexShrink: 1,
+  },
+  modalBodyContent: {
     padding: 20,
+    paddingBottom: 24,
   },
   statusBanner: {
     backgroundColor: '#ECFDF5',

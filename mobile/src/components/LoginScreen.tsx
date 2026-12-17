@@ -11,7 +11,7 @@ import {
   Platform,
   Modal,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Package,
   Mail,
@@ -405,9 +405,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       </ScrollView>
 
       {/* Registration Modal */}
-      <Modal visible={registerVisible} animationType="slide" transparent>
+      <Modal
+        visible={registerVisible}
+        animationType="slide"
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => setRegisterVisible(false)}
+      >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { paddingBottom: 20 + insets.bottom }]}>
+          <SafeAreaView edges={['bottom']} style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
                 <UserPlus size={20} color="#2563EB" />
@@ -546,7 +553,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
                 )}
               </TouchableOpacity>
             </ScrollView>
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
     </View>
@@ -783,6 +790,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
